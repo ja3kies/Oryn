@@ -516,9 +516,7 @@ internal fun ProgressHairline(progress: Float, modifier: Modifier = Modifier) {
 @Composable
 internal fun accentInk(): Color {
     val colors = MaterialTheme.colorScheme
-    val dark = colors.background.luminance() < 0.5f
-    // Texte / icône d'accent : l'accent lui-même en sombre, l'encre en clair (le chartreuse n'est pas lisible sur gris clair)
-    return if (dark) colors.primaryContainer else colors.onSurface
+    return colors.primary
 }
 
 @OptIn(ExperimentalFoundationApi::class)

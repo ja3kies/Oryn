@@ -98,18 +98,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** « Étendre » sur un PDF : mot -> phrase -> page entière. */
-internal fun extendWordSelection(words: List<PdfWord>, sel: Pair<Int, Int>): Pair<Int, Int> {
-    if (words.isEmpty()) return sel
-    fun ends(w: String) = w.endsWith(".") || w.endsWith("!") || w.endsWith("?") || w.endsWith("…")
-    var s = sel.first.coerceIn(0, words.size - 1)
-    while (s > 0 && !ends(words[s - 1].text)) s--
-    var e = (sel.second - 1).coerceIn(0, words.size - 1)
-    while (e < words.size - 1 && !ends(words[e].text)) e++
-    val sentence = s to (e + 1)
-    if (sentence.first <= sel.first && sentence.second >= sel.second && sentence != sel) return sentence
-    return 0 to words.size
-}
 
 /**
  * Lecteur PDF : page rendue en image + couche texte invisible (PdfBox) pour sélectionner des mots,
@@ -315,13 +303,8 @@ internal fun PdfReader(
                     if (wi < 0) return@start
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     activeId = null
-                    val cur = selection
-                    if (cur != null && selPage == page && wi >= cur.first && wi < cur.second) {
-                        selection = extendWordSelection(words, cur) // appui long répété : phrase, puis page
-                    } else {
-                        selPage = page
-                        selection = wi to (wi + 1)
-                    }
+                    selPage = page
+                    selection = wi to (wi + 1)
                 }
 
                 SideEffect {
@@ -645,12 +628,6 @@ internal fun PdfReader(
                 onDelete = active?.let { a -> { onDeleteAnnotation(a); activeId = null } },
                 onDefine = onDefine?.let { define -> { define(rangeText.trim(), excerpt()) } },
                 onTranslate = onTranslate?.let { translate -> { translate(rangeText.trim(), excerpt()) } },
-                onExtend = sel?.let { cur ->
-                    {
-                        val list = pageWords[selPage].orEmpty()
-                        if (list.isNotEmpty()) selection = extendWordSelection(list, cur)
-                    }
-                },
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .onSizeChanged { barSize = it }

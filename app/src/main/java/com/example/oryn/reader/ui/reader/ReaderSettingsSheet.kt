@@ -120,7 +120,7 @@ private fun ReaderTopBar(title: String, author: String, fg: Color, onBack: () ->
         GlassIconButton(Icons.Rounded.ArrowBack, "Retour", 48.dp, container = box, tint = fg, onClick = onBack)
         Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1)
-            Text(author, style = MaterialTheme.typography.bodyMedium, color = fg.copy(alpha = 0.65f), maxLines = 1)
+            Text(author, style = MaterialTheme.typography.bodyMedium, color = fg, maxLines = 1)
         }
         GlassIconButton(Icons.Rounded.BookmarkBorder, "Marque-page", 48.dp, container = box, tint = fg, onClick = {})
         Spacer(Modifier.width(12.dp))

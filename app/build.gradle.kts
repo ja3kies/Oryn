@@ -8,6 +8,12 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+val hotReload = rootProject.name == "OrynHotSwan"
+if (hotReload) {
+    pluginManager.apply("com.github.skydoves.compose.hotswan.compiler")
+    layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("app"))
+}
+
 val communityProperties = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
@@ -37,11 +43,11 @@ fun communityString(name: String): String = "\"" +
 
 android {
     namespace = "com.example.oryn.reader"
-    compileSdk = 35
+    compileSdk = if (hotReload) 36 else 35
 
     defaultConfig {
-        applicationId = "com.example.oryn.reader"
-        minSdk = 24
+        applicationId = if (hotReload) "com.example.oryn.reader.hotswan" else "com.example.oryn.reader"
+        minSdk = if (hotReload) 28 else 24
         targetSdk = 35
         versionCode = 18
         versionName = "1.2.14"
@@ -93,13 +99,15 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+
     buildFeatures {
         compose = true
         buildConfig = true
     }
+}
+
+kotlin {
+    compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
 }
 
 dependencies {
@@ -123,6 +131,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
+    if (hotReload) {
+        implementation("androidx.compose.runtime:runtime:1.11.0")
+    }
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)

@@ -566,12 +566,7 @@ internal fun ReflowReader(
                         if (b <= a) return@start
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         activeId = null
-                        val cur = selection
-                        selection = if (cur != null && a >= cur.first && b <= cur.second) {
-                            val sentence = sentenceBounds(text, a, from, end)
-                            if (sentence != cur && sentence.second > sentence.first) sentence
-                            else paragraphBounds(text, a, from, end)
-                        } else a to b
+                        selection = rng
                     }
 
                     SideEffect {
@@ -823,18 +818,6 @@ internal fun ReflowReader(
                         activeId = null
                     },
                     onDelete = active?.let { a -> { onDeleteAnnotation(a); activeId = null } },
-                    onExtend = sel?.let { cur ->
-                        {
-                            val st = layout?.starts
-                            if (st != null && st.isNotEmpty()) {
-                                val pi = st.binarySearch(cur.first).let { if (it >= 0) it else -it - 2 }.coerceIn(0, st.size - 1)
-                                val lo = st[pi]
-                                var hi = if (pi + 1 < st.size) st[pi + 1] else text.length
-                                while (hi > lo && text[hi - 1].isWhitespace()) hi--
-                                if (hi > lo) selection = extendSelection(text, cur, lo, hi)
-                            }
-                        }
-                    },
                     onDefine = onDefine?.let { define -> { define(rangeText.trim(), excerpt()) } },
                     onTranslate = onTranslate?.let { translate -> { translate(rangeText.trim(), excerpt()) } },
                     modifier = Modifier
@@ -915,7 +898,7 @@ internal fun ReflowReader(
                 )
                 Text(
                     "✕",
-                    color = backgroundColor.copy(alpha = 0.7f),
+                    color = backgroundColor,
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier
                         .clickable { backStack.clear() }
@@ -1045,26 +1028,4 @@ internal fun sentenceBounds(text: CharSequence, at: Int, lo: Int, hi: Int): Pair
     while (s < e && text[s].isWhitespace()) s++
     while (e > s && text[e - 1].isWhitespace()) e--
     return s to e
-}
-
-/** Paragraphe contenant [at], borné à [lo, hi). */
-internal fun paragraphBounds(text: CharSequence, at: Int, lo: Int, hi: Int): Pair<Int, Int> {
-    var s = at
-    while (s > lo && text[s - 1] != '\n') s--
-    var e = at
-    while (e < hi && text[e] != '\n') e++
-    while (s < e && text[s].isWhitespace()) s++
-    while (e > s && text[e - 1].isWhitespace()) e--
-    return s to e
-}
-
-
-/** « Étendre » : mot -> phrase -> paragraphe -> page entière, toujours dans [lo, hi). */
-internal fun extendSelection(text: CharSequence, sel: Pair<Int, Int>, lo: Int, hi: Int): Pair<Int, Int> {
-    val last = (sel.second - 1).coerceIn(sel.first, hi - 1)
-    val sentence = sentenceBounds(text, sel.first, lo, hi).first to sentenceBounds(text, last, lo, hi).second
-    if (sentence.first <= sel.first && sentence.second >= sel.second && sentence != sel) return sentence
-    val paragraph = paragraphBounds(text, sel.first, lo, hi).first to paragraphBounds(text, last, lo, hi).second
-    if (paragraph.first <= sel.first && paragraph.second >= sel.second && paragraph != sel) return paragraph
-    return lo to hi
 }

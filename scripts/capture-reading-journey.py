@@ -1,4 +1,5 @@
 """Exercise the installed app on the clean CI emulator and retain actual screen captures."""
+import os
 import re
 import subprocess
 import time
@@ -6,7 +7,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-PACKAGE = "com.example.oryn.reader"
+PACKAGE = os.environ.get("ORYN_TEST_PACKAGE", "com.example.oryn.reader")
+ACTIVITY = f"{PACKAGE}/com.example.oryn.reader.MainActivity"
 OUT = Path("build/device-captures")
 OUT.mkdir(parents=True, exist_ok=True)
 
@@ -38,7 +40,7 @@ def capture(name):
     (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
 
-adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
+adb("shell", "am", "start", "-W", "-n", ACTIVITY)
 wait_for("Passer", "Skip")
 capture("01-onboarding")
 tap("Passer", "Skip")
@@ -101,7 +103,7 @@ capture("07-reading")
 adb("shell", "input", "keyevent", "BACK")
 wait_for(title, "Open " + title, "Ouvrir " + title)
 adb("shell", "am", "force-stop", PACKAGE)
-adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
+adb("shell", "am", "start", "-W", "-n", ACTIVITY)
 tap("Bibliothèque", "Library")
 tap(title, "Open " + title, "Ouvrir " + title)
 assert visible_passage() == later, "Reader reopened at a different passage"

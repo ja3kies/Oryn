@@ -168,12 +168,7 @@ fun OrynTheme(
         }
     }
 
-    val accent = if (darkTheme) accentTheme.accentDark else accentTheme.accentLight
-    val base = if (darkTheme) DarkScheme else LightScheme
-    val scheme = base.copy(
-        primaryContainer = accent,
-        onPrimaryContainer = onAccentFor(accent)
-    )
+    val scheme = orynColorScheme(darkTheme, accentTheme)
     val orynColors = rememberOrynColorScheme(darkTheme, scheme)
     CompositionLocalProvider(LocalOrynColors provides orynColors) {
         MaterialTheme(

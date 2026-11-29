@@ -189,7 +189,7 @@ private fun NavItem(
 ) {
     val colors = MaterialTheme.colorScheme
     val pill = if (selected) colors.primaryContainer else Color.Transparent
-    val ink = if (selected) colors.onPrimaryContainer else colors.onSurface.copy(alpha = 0.80f)
+    val ink = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
     Row(
         Modifier
             .height(48.dp)

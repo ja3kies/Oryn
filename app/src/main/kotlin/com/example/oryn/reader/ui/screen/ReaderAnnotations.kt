@@ -14,6 +14,8 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,11 +80,6 @@ internal val HighlightColors = listOf(
     Color(0xFFC8F135), Color(0xFFFFE04A), Color(0xFFFF8F72), Color(0xFFFFC9A8)
 )
 
-/**
- * Menu flottant de sélection (sombre) : en haut les quatre couleurs de surlignage et la note, puis une rangée
- * d'actions (copier, souligner, étendre, définir, traduire) avec légende, et « Supprimer » seul en bas s'il existe.
- * Trois niveaux seulement, groupés par proximité : moins de choix à la fois (loi de Hick).
- */
 @Composable
 internal fun SelectionBar(
     existing: AnnotationEntity?,
@@ -94,47 +91,56 @@ internal fun SelectionBar(
     onDelete: (() -> Unit)?,
     onDefine: (() -> Unit)?,
     onTranslate: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-    onExtend: (() -> Unit)? = null
+    modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
     val ink = colors.onSurface
     val context = LocalContext.current
     Surface(
-        modifier = modifier.width(272.dp),
-        shape = RoundedCornerShape(26.dp),
+        modifier = modifier.width(248.dp),
+        shape = RoundedCornerShape(20.dp),
         color = colors.surfaceContainerHigh,
         contentColor = ink,
         shadowElevation = 6.dp
     ) {
-        var palette by remember(passage) { mutableStateOf(false) }
-        Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()).padding(8.dp)) {
-            Row(Modifier.fillMaxWidth()) {
-                BarAction(OrynIcons.Edit, tr("Note"), false, ink, onNote, Modifier.weight(1f))
-                BarAction(OrynIcons.Highlighter, tr("Surligner"), palette, ink, { palette = !palette }, Modifier.weight(1f))
-                BarAction(OrynIcons.Pages, tr("Copier"), false, ink, onCopy, Modifier.weight(1f))
-            }
+        val names = listOf("Vert citron", "Jaune", "Corail", "Pêche")
+        val current = existing?.takeIf { it.kind == "HIGHLIGHT" }?.color?.takeIf { it in HighlightColors.indices }
+        var palette by remember(passage, existing?.id) { mutableStateOf(false) }
+        Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()).padding(4.dp)) {
             if (palette) {
-                val names = listOf("Vert citron", "Jaune", "Corail", "Pêche")
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    HighlightColors.forEachIndexed { index, color ->
-                        val selected = existing?.kind == "HIGHLIGHT" && existing.color == index
-                        Box(Modifier.size(48.dp).clip(CircleShape)
-                            .selectable(selected, role = Role.RadioButton, onClick = { onColor(index) })
-                            .semantics { contentDescription = tr(names[index]) }, contentAlignment = Alignment.Center) {
-                            Box(Modifier.size(28.dp).background(color, CircleShape).border(1.dp, colors.outline, CircleShape),
-                                contentAlignment = Alignment.Center) {
-                                if (selected) Icon(OrynIcons.Check, null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.IconButton(onClick = { palette = false }, modifier = Modifier.size(48.dp)) {
+                        Icon(OrynIcons.ArrowLeft, tr("Retour"), modifier = Modifier.size(20.dp))
+                    }
+                    Row(Modifier.weight(1f).selectableGroup()) {
+                        HighlightColors.forEachIndexed { index, color ->
+                            val selected = existing?.kind == "HIGHLIGHT" && existing.color == index
+                            Box(Modifier.size(48.dp).clip(CircleShape)
+                                .selectable(selected, role = Role.RadioButton, onClick = { onColor(index) })
+                                .semantics { contentDescription = tr(names[index]) }, contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(22.dp).background(color, CircleShape).border(1.dp, colors.outline, CircleShape),
+                                    contentAlignment = Alignment.Center) {
+                                    if (selected) Icon(OrynIcons.Check, null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                                }
                             }
                         }
                     }
                 }
             }
+            if (palette) return@Column
+            Row(Modifier.fillMaxWidth()) {
+                BarAction(OrynIcons.Edit, tr("Note"), false, ink, onNote, Modifier.weight(1f))
+                BarAction(OrynIcons.Highlighter, tr("Surligner"), palette, ink, { palette = !palette },
+                    Modifier.weight(1f).semantics {
+                        stateDescription = listOfNotNull(current?.let { tr(names[it]) },
+                            tr(if (palette) "Palette ouverte" else "Palette fermée")).joinToString(", ")
+                    }, swatch = current?.let { HighlightColors[it] })
+                BarAction(OrynIcons.Pages, tr("Copier"), false, ink, onCopy, Modifier.weight(1f))
+            }
             androidx.compose.material3.HorizontalDivider()
             onDefine?.let { MenuAction(OrynIcons.BookOpen, tr("Définir"), it) }
             onTranslate?.let { MenuAction(OrynIcons.Globe, tr("Traduire"), it) }
             MenuAction(OrynIcons.Underline, tr("Souligner"), onUnderline)
-            onExtend?.let { MenuAction(OrynIcons.Select, tr("Étendre"), it) }
             if (passage.isNotBlank()) {
                 androidx.compose.material3.TextButton(onClick = {
                     val intent = android.content.Intent(android.content.Intent.ACTION_SEND)
@@ -174,19 +180,21 @@ private fun MenuAction(icon: ImageVector, label: String, action: () -> Unit) {
 
 /** Action à icône et légende (zone tactile ≥ 48 dp) ; active = accent. */
 @Composable
-private fun BarAction(icon: ImageVector, label: String, active: Boolean, ink: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun BarAction(icon: ImageVector, label: String, active: Boolean, ink: Color, onClick: () -> Unit, modifier: Modifier = Modifier, swatch: Color? = null) {
     val colors = MaterialTheme.colorScheme
     Column(
         modifier
-            .heightIn(min = 56.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(if (active) colors.primaryContainer else Color.Transparent)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 6.dp),
+            .padding(vertical = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Icon(icon, null, tint = if (active) colors.onPrimaryContainer else ink, modifier = Modifier.size(22.dp))
+        if (swatch != null) {
+            Box(Modifier.size(22.dp).background(swatch, CircleShape).border(1.dp, colors.outline, CircleShape))
+        } else Icon(icon, null, tint = if (active) colors.onPrimaryContainer else ink, modifier = Modifier.size(22.dp))
         Text(label, style = MaterialTheme.typography.labelSmall, color = if (active) colors.onPrimaryContainer else ink)
     }
 }
