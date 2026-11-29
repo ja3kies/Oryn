@@ -489,7 +489,6 @@ private val Dictionary: Map<String, String> by lazy {
         "Ouvrir ce lien ?" to "Open this link?",
         "Souligner" to "Underline",
         "Note" to "Note",
-        "Étendre" to "Extend",
         "Définir" to "Define",
         "Traduire" to "Translate",
         "Copier" to "Copy",
