@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,7 +12,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.example.oryn.reader.i18n.Text
@@ -36,7 +43,8 @@ fun LibraryEmptyState(
     subtitle: String,
     onImportClick: () -> Unit,
     modifier: Modifier = Modifier,
-    showFennec: Boolean = false
+    showFennec: Boolean = false,
+    onDiscoverClick: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
@@ -69,17 +77,28 @@ fun LibraryEmptyState(
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(6.dp))
-            Row(
-                Modifier
-                    .clip(CircleShape)
-                    .background(colors.primary)
-                    .clickable(onClick = onImportClick)
-                    .padding(horizontal = 22.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            val interaction = remember { MutableInteractionSource() }
+            val pressed by interaction.collectIsPressedAsState()
+            val stretch = animateFloatAsState(if (pressed) 1.12f else 1f, label = "importIcon")
+            Button(
+                onClick = onImportClick,
+                interactionSource = interaction,
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Icon(OrynIcons.Plus, null, tint = colors.onPrimary, modifier = Modifier.size(20.dp))
-                Text(tr("Importer un livre"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = colors.onPrimary)
+                Icon(
+                    OrynIcons.Plus, null,
+                    modifier = Modifier.size(20.dp).graphicsLayer {
+                        scaleX = stretch.value
+                        scaleY = 1f / stretch.value
+                    }
+                )
+                Spacer(Modifier.size(8.dp))
+                Text(tr("Importer un livre"), style = MaterialTheme.typography.labelLarge)
+            }
+            if (onDiscoverClick != null) {
+                TextButton(onClick = onDiscoverClick, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(tr("Catalogues en ligne"))
+                }
             }
         }
     }

@@ -259,7 +259,8 @@ private fun Dashboard(
                     showFennec = true,
                     title = tr("Aucun livre"),
                     subtitle = tr("Ajoute un EPUB ou un PDF, ou explore les catalogues libres."),
-                    onImportClick = onImportClick
+                    onImportClick = onImportClick,
+                    onDiscoverClick = { OrynNav.open("discover") }
                 )
             }
             return@LazyColumn
