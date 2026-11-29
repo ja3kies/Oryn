@@ -44,7 +44,7 @@ internal fun PdfReflowBuilding(progress: Float, color: Color, onCancel: () -> Un
             trackColor = color.copy(alpha = 0.15f)
         )
         Spacer(Modifier.height(8.dp))
-        Text("${(progress.coerceIn(0f, 1f) * 100).toInt()} %", style = MaterialTheme.typography.bodySmall, color = color.copy(alpha = 0.75f))
+        Text("${(progress.coerceIn(0f, 1f) * 100).toInt()} %", style = MaterialTheme.typography.bodySmall, color = color)
         Spacer(Modifier.height(12.dp))
         Text(
             tr("Une seule fois par livre : le résultat est ensuite gardé."),
@@ -53,6 +53,6 @@ internal fun PdfReflowBuilding(progress: Float, color: Color, onCancel: () -> Un
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(16.dp))
-        TextButton(onClick = onCancel) { Text(tr("Revenir aux pages")) }
+        TextButton(onClick = onCancel) { Text(tr("Revenir aux pages"), color = color) }
     }
 }

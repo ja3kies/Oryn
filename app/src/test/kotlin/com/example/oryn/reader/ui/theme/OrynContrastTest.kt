@@ -13,6 +13,13 @@ class OrynContrastTest {
         return (light + 0.05f) / (dark + 0.05f)
     }
 
+    @Test fun readerTextAndLinksMeetAaOnEveryPagePreset() {
+        for (preset in com.example.oryn.reader.data.local.preferences.ReaderThemePreset.entries) {
+            assertTrue("Text on $preset", ratio(preset.textColor, preset.pageColor) >= 4.5f)
+            assertTrue("Link on $preset", ratio(preset.linkColor, preset.pageColor) >= 4.5f)
+        }
+    }
+
     @Test fun semanticTextAndSelectionColorsMeetWcagAa() {
         for (dark in listOf(false, true)) {
             for (accent in AppAccentTheme.entries) {
@@ -26,7 +33,10 @@ class OrynContrastTest {
                     "secondary" to (scheme.onSecondary to scheme.secondary),
                     "tertiary" to (scheme.onTertiary to scheme.tertiary)
                 )
-                listOf(scheme.surfaceContainerLow, scheme.surfaceContainerHigh, scheme.surfaceContainerHighest).forEach { surface ->
+                listOf(scheme.background, scheme.surface, scheme.surfaceContainerLowest, scheme.surfaceContainerLow,
+                    scheme.surfaceContainer, scheme.surfaceContainerHigh, scheme.surfaceContainerHighest).forEach { surface ->
+                    assertTrue(ratio(scheme.primary, surface) >= 4.5f)
+                    assertTrue(ratio(scheme.error, surface) >= 4.5f)
                     assertTrue(ratio(scheme.onSurface, surface) >= 4.5f)
                     assertTrue(ratio(scheme.onSurfaceVariant, surface) >= 4.5f)
                 }

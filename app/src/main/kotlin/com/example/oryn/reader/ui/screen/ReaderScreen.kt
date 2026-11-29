@@ -355,16 +355,16 @@ fun ReaderScreen(
                         if (result.canRelink) {
                             Text(
                                 tr("Re-sélectionne le même fichier pour rétablir l'accès : ta progression et tes annotations sont conservées."),
-                                color = foregroundColor.copy(alpha = 0.75f),
+                                color = foregroundColor,
                                 style = MaterialTheme.typography.bodyMedium,
                                 textAlign = TextAlign.Center
                             )
-                            if (repairError) Text(tr("Impossible de rétablir l’accès. Vérifie le format et choisis un fichier disponible qui ne figure pas déjà dans ta bibliothèque."))
+                            if (repairError) Text(tr("Impossible de rétablir l’accès. Vérifie le format et choisis un fichier disponible qui ne figure pas déjà dans ta bibliothèque."), color = foregroundColor)
                             androidx.compose.material3.Button(onClick = { regrant.launch(arrayOf("*/*")) }) {
                                 Text(tr("Réautoriser le fichier"))
                             }
                         }
-                        androidx.compose.material3.TextButton(onClick = onBack) { Text(tr("Retour")) }
+                        androidx.compose.material3.TextButton(onClick = onBack) { Text(tr("Retour"), color = foregroundColor) }
                     }
                 }
 

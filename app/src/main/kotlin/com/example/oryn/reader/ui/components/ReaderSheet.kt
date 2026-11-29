@@ -734,7 +734,7 @@ private fun AccentDot(
 ) {
     val colors = MaterialTheme.colorScheme
     val dotColor = accent.previewColor(dark)
-    val ink = if (dotColor.luminance() > 0.5f) Color.Black else Color.White
+    val ink = if (dotColor.luminance() > 0.179f) Color.Black else Color.White
 
     Box(
         modifier = modifier

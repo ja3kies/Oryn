@@ -133,7 +133,7 @@ internal fun FontCard(font: ReaderFont, accent: Color, selected: Boolean, onClic
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("Aa", fontFamily = font.family(), fontSize = 32.sp, color = accent)
+            Text("Aa", fontFamily = font.family(), fontSize = 32.sp, color = cs.onSurface)
             Spacer(Modifier.height(6.dp))
             Text(
                 font.label,

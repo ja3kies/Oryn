@@ -898,7 +898,7 @@ internal fun ReflowReader(
                 )
                 Text(
                     "✕",
-                    color = backgroundColor.copy(alpha = 0.7f),
+                    color = backgroundColor,
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier
                         .clickable { backStack.clear() }
