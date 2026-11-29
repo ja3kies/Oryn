@@ -2,6 +2,13 @@ name: HotSwan developer build
 on:
   push:
     branches: [dev/compose-hotswan]
+  pull_request:
+    branches: [release/reading-experience]
+    paths:
+      - tooling/hotswan/**
+      - app/**
+      - gradle/**
+      - .github/workflows/hotswan.yml
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,3 +24,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew :app:assembleDebug
         working-directory: tooling/hotswan
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Oryn-HotSwan-debug-${{ github.sha }}
+          path: tooling/hotswan/build/app/outputs/apk/debug/*.apk
+          if-no-files-found: error
