@@ -24,6 +24,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew :app:assembleDebug
         working-directory: tooling/hotswan
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ORYN_TEST_PACKAGE: com.example.oryn.reader.hotswan
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install tooling/hotswan/build/app/outputs/apk/debug/app-debug.apk
+            python3 scripts/capture-reading-journey.py || { adb logcat -b crash -d; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: Oryn-HotSwan-debug-${{ github.sha }}
