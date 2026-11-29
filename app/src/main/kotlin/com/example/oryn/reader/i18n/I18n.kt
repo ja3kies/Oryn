@@ -274,6 +274,8 @@ private val Dictionary: Map<String, String> by lazy {
         "Format" to "Format",
         "Année" to "Year",
         "Surligner" to "Highlight",
+        "Palette ouverte" to "Palette expanded",
+        "Palette fermée" to "Palette collapsed",
         "Chartreuse" to "Chartreuse",
         "Citron" to "Lemon",
         "Corail" to "Coral",
