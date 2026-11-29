@@ -43,7 +43,7 @@ fun communityString(name: String): String = "\"" +
 
 android {
     namespace = "com.example.oryn.reader"
-    compileSdk = 35
+    compileSdk = if (hotReload) 36 else 35
 
     defaultConfig {
         applicationId = if (hotReload) "com.example.oryn.reader.hotswan" else "com.example.oryn.reader"

@@ -18,6 +18,7 @@ dependencyResolutionManagement.versionCatalogs.create("libs") {
     version("agp", "9.2.1")
     version("kotlin", "2.3.21")
     version("ksp", "2.3.9")
+    version("room", "2.8.4")
 }
 
 rootProject.name = "OrynHotSwan"
