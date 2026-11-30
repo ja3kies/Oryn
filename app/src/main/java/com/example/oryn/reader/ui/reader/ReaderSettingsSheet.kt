@@ -239,7 +239,7 @@ fun ReaderSettingsPanel(
                 items = listOf(0, 1),
                 selected = tab,
                 label = { if (it == 0) "Essentiels" else "Plus de réglages" },
-                icon = { if (it == 0) Icons.Rounded.AutoAwesome else Icons.Rounded.Tune },
+                icon = { if (it == 0) Icons.Rounded.MenuBook else Icons.Rounded.Tune },
                 filled = false,
                 onSelect = { tab = it }
             )

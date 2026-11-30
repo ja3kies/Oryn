@@ -18,6 +18,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -80,6 +82,7 @@ internal val HighlightColors = listOf(
     Color(0xFFC8F135), Color(0xFFFFE04A), Color(0xFFFF8F72), Color(0xFFFFC9A8)
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SelectionBar(
     existing: AnnotationEntity?,
@@ -112,7 +115,7 @@ internal fun SelectionBar(
                     androidx.compose.material3.IconButton(onClick = { palette = false }, modifier = Modifier.size(48.dp)) {
                         Icon(OrynIcons.ArrowLeft, tr("Retour"), modifier = Modifier.size(20.dp))
                     }
-                    Row(Modifier.weight(1f).selectableGroup()) {
+                    FlowRow(Modifier.weight(1f).selectableGroup(), maxItemsInEachRow = 4) {
                         HighlightColors.forEachIndexed { index, color ->
                             val selected = existing?.kind == "HIGHLIGHT" && existing.color == index
                             Box(Modifier.size(48.dp).clip(CircleShape)
@@ -155,7 +158,7 @@ internal fun SelectionBar(
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(18.dp))
-                        .clickable(onClick = it)
+                        .clickable(role = Role.Button, onClick = it)
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -209,6 +212,7 @@ internal fun NoteDialog(initial: String, onSave: (String) -> Unit, onDismiss: ()
             OutlinedTextField(
                 value = value,
                 onValueChange = { value = it },
+                label = { Text(tr("Note")) },
                 modifier = Modifier.fillMaxWidth(),
                 maxLines = 6
             )
