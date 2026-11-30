@@ -509,7 +509,7 @@ private fun ColumnScope.AppearancePage(
     // Accent comes first. Preset IDs remain stable; only presentation order
     // changes, with OLED deliberately last.
     MiniCard {
-        CardTitle(OrynIcons.Sparkle, tr("Couleur d'accentuation"))
+        CardTitle(OrynIcons.Palette, tr("Couleur d'accentuation"))
         Row(Modifier.fillMaxWidth()) {
             AppAccentTheme.choices.forEach { accent ->
                 CloverAccentOption(
@@ -755,7 +755,7 @@ private fun AccentDot(
         ) {
             when {
                 selected -> Icon(OrynIcons.Check, null, tint = ink, modifier = Modifier.size(15.dp))
-                accent == AppAccentTheme.DYNAMIC -> Icon(OrynIcons.Sparkle, null, tint = ink, modifier = Modifier.size(14.dp))
+                accent == AppAccentTheme.DYNAMIC -> Icon(OrynIcons.Palette, null, tint = ink, modifier = Modifier.size(14.dp))
             }
         }
     }
