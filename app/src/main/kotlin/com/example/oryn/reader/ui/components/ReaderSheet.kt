@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -275,6 +276,7 @@ private fun ReaderControlsSheetContent(
                     .fillMaxWidth()
                     .clip(CircleShape)
                     .background(colors.surfaceContainerLow)
+                    .selectableGroup()
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -302,8 +304,8 @@ private fun ReaderControlsSheetContent(
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                             color = if (active) colors.onPrimaryContainer else colors.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 6.dp)
                         )
                     }
                 }
@@ -510,7 +512,12 @@ private fun ColumnScope.AppearancePage(
     // changes, with OLED deliberately last.
     MiniCard {
         CardTitle(OrynIcons.Palette, tr("Couleur d'accentuation"))
-        Row(Modifier.fillMaxWidth()) {
+        FlowRow(
+            Modifier.fillMaxWidth().selectableGroup(),
+            maxItemsInEachRow = if (narrowChoices) 3 else 5,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             AppAccentTheme.choices.forEach { accent ->
                 CloverAccentOption(
                     accent = accent,
@@ -572,11 +579,9 @@ private fun MiniCard(
 @Composable
 private fun CardTitle(icon: ImageVector, title: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(13.dp))
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
         Text(
             title,
-            maxLines = 1,
-            fontSize = 11.sp,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant
