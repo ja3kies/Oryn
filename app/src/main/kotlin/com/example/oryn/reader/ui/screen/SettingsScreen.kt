@@ -14,6 +14,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -24,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -50,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -65,6 +70,7 @@ import kotlinx.coroutines.launch
 
 private enum class SettingsSection { ROOT, APPEARANCE, LANGUAGE, READING, UPDATES, ABOUT }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     themeMode: AppThemeMode,
@@ -109,7 +115,7 @@ fun SettingsScreen(
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .clickable(onClickLabel = tr("Retour")) { section = SettingsSection.ROOT }
+                    .clickable(role = Role.Button, onClickLabel = tr("Retour")) { section = SettingsSection.ROOT }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -130,7 +136,12 @@ fun SettingsScreen(
         if (section == SettingsSection.APPEARANCE) {
         // Thème : trois cartes-icônes
         SettingsCard(title = tr("Thème de l'application"), icon = OrynIcons.Palette) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = if (maxWidth < 260.dp || LocalDensity.current.fontScale >= 1.5f) 1 else 3
+            FlowRow(Modifier.fillMaxWidth().selectableGroup(),
+                maxItemsInEachRow = columns,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppThemeMode.entries.forEach { mode ->
                     val icon = when (mode) {
                         AppThemeMode.SYSTEM -> OrynIcons.AutoTheme
@@ -148,11 +159,16 @@ fun SettingsScreen(
             }
         }
 
-        // Accent : trèfles, 4 par ligne
+        }
+        // Keep a minimum usable choice width, including large font scales.
         SettingsCard(title = tr("Couleur d'accentuation"), icon = OrynIcons.Palette) {
-            AppAccentTheme.choices.chunked(5).forEach { rowItems ->
-                Row(Modifier.fillMaxWidth()) {
-                    rowItems.forEach { accent ->
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val columns = if (maxWidth < 260.dp || LocalDensity.current.fontScale >= 1.3f) 3 else 5
+                FlowRow(Modifier.fillMaxWidth().selectableGroup(),
+                    maxItemsInEachRow = columns,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AppAccentTheme.choices.forEach { accent ->
                         CloverAccentOption(
                             accent = accent,
                             selected = currentAccent == accent,
@@ -169,7 +185,12 @@ fun SettingsScreen(
         if (section == SettingsSection.LANGUAGE) {
         // Langue : suit le système, ou force le français / l'anglais
         SettingsCard(title = "Langue", icon = OrynIcons.Globe) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = if (maxWidth < 260.dp || LocalDensity.current.fontScale >= 1.5f) 1 else 3
+            FlowRow(Modifier.fillMaxWidth().selectableGroup(),
+                maxItemsInEachRow = columns,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppLanguage.entries.forEach { language ->
                     LanguageChoice(
                         badge = when (language) {
@@ -190,6 +211,7 @@ fun SettingsScreen(
             }
         }
 
+        }
         }
         if (section == SettingsSection.READING) {
         // Lecture : barre d'état
