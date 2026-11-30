@@ -33,7 +33,6 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -126,7 +125,7 @@ fun SettingsScreen(
             if (com.example.oryn.reader.BuildConfig.DEBUG) {
                 SettingsNavigationRow("Mises à jour", OrynIcons.Download) { section = SettingsSection.UPDATES }
             }
-            SettingsNavigationRow("Découvrir Oryn", OrynIcons.Sparkle) { section = SettingsSection.ABOUT }
+            SettingsNavigationRow("Découvrir Oryn", OrynIcons.Info) { section = SettingsSection.ABOUT }
         }
         if (section == SettingsSection.APPEARANCE) {
         // Thème : trois cartes-icônes
@@ -150,7 +149,7 @@ fun SettingsScreen(
         }
 
         // Accent : trèfles, 4 par ligne
-        SettingsCard(title = tr("Couleur d'accentuation"), icon = OrynIcons.Sparkle) {
+        SettingsCard(title = tr("Couleur d'accentuation"), icon = OrynIcons.Palette) {
             AppAccentTheme.choices.chunked(5).forEach { rowItems ->
                 Row(Modifier.fillMaxWidth()) {
                     rowItems.forEach { accent ->
@@ -226,7 +225,7 @@ fun SettingsScreen(
         }
         if (section == SettingsSection.UPDATES) AppUpdates()
         if (section == SettingsSection.ABOUT) {
-        SettingsCard(title = tr("Découvrir Oryn"), icon = OrynIcons.Sparkle) {
+        SettingsCard(title = tr("Découvrir Oryn"), icon = OrynIcons.Info) {
             TextButton(onClick = onReplayOnboarding, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(tr("Revoir la présentation"), style = MaterialTheme.typography.labelLarge)
             }
