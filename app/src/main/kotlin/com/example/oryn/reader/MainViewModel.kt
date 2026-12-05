@@ -23,6 +23,8 @@ import com.example.oryn.reader.data.local.entity.BookEntity
 import com.example.oryn.reader.data.local.preferences.UserPreferencesRepository
 import com.example.oryn.reader.data.remote.GutendexClient
 import com.example.oryn.reader.data.remote.OnlineBook
+import com.example.oryn.reader.data.remote.catalogueImportName
+import com.example.oryn.reader.data.remote.catalogueDownloadHosts
 import com.example.oryn.reader.data.repository.LibraryMutationCoordinator
 import com.example.oryn.reader.data.repository.discardUnreferencedOwnedFiles
 import com.example.oryn.reader.data.repository.ownedBookFile
@@ -433,7 +435,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Fichier trouvé dans le navigateur intégré (EPUB, PDF, TXT) : téléchargé puis ajouté. */
-    fun addFromWeb(url: String, fileName: String, userAgent: String?, cookie: String?, referer: String?) {
+    fun addFromWeb(url: String, fileName: String, userAgent: String?, cookie: String?, referer: String?) =
+        importRemoteBook(url, fileName, userAgent, cookie, referer, expectedFormat = null)
+
+    internal fun addCatalogueBook(url: String, format: String) {
+        val name = catalogueImportName(url, format) ?: return
+        importRemoteBook(url, name, null, null, null, expectedFormat = format.uppercase(java.util.Locale.ROOT))
+    }
+
+    private fun importRemoteBook(
+        url: String, fileName: String, userAgent: String?, cookie: String?, referer: String?,
+        expectedFormat: String?
+    ) {
         if (url in _webDownloads.value) return
         _webDownloads.update { it + url }
         _webImportPhases.update { it + (url to WebImportPhase.DOWNLOADING) }
@@ -445,6 +458,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val dir = File(app.filesDir, "books").apply { mkdirs() }
                 val safeName = fileName.replace(Regex("[^\\p{L}\\p{N}._ -]"), "_").take(80).ifBlank { "livre.epub" }
+                val catalogueFile = expectedFormat?.let { File(dir, safeName) }
+                if (catalogueFile != null && catalogueFile.isFile &&
+                    repository.exists(Uri.fromFile(catalogueFile).toString())) {
+                    _webImportPhases.update { it + (url to WebImportPhase.SUCCEEDED) }
+                    return@launch
+                }
                 val incoming = File.createTempFile("incoming-web-", ".tmp", dir)
                 staged = incoming
                 val headers = buildMap {
@@ -453,30 +472,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     referer?.let { put("Referer", it) }
                 }
                 libraryMutations.stageThenMutate(
-                    stage = { GutendexClient.downloadFromWeb(url, incoming, headers) },
-                    publish = {
+                    stage = {
+                        GutendexClient.downloadFromWeb(url, incoming, headers,
+                            allowedHosts = catalogueDownloadHosts.takeIf { expectedFormat != null })
+                    },
+                    publish = publish@{
                         _webImportPhases.update { it + (url to WebImportPhase.IMPORTING) }
-                        val file = uniqueFile(dir, safeName)
+                        val file = catalogueFile ?: uniqueFile(dir, safeName)
+                        if (catalogueFile != null && file.exists()) {
+                            if (repository.exists(Uri.fromFile(file).toString())) {
+                                _webImportPhases.update { it + (url to WebImportPhase.SUCCEEDED) }
+                                return@publish
+                            }
+                            if (ownedBookFile(file, dir)?.delete() != true)
+                                throw java.io.IOException("Could not clear previous incomplete import")
+                        }
                         if (!incoming.renameTo(file)) throw java.io.IOException("Book publication failed")
                         target = file
                         val uri = Uri.fromFile(file)
                         val meta = metadataReader.read(uri)
-                        if (meta == null) {
+                        if (meta == null || expectedFormat != null && meta.format != expectedFormat) {
                             file.delete()
                             _webImportPhases.update { it + (url to WebImportPhase.FAILED) }
-                            toast(tr("Format non pris en charge (EPUB, PDF ou TXT)."))
+                            toast(tr(if (expectedFormat == null) "Format non pris en charge (EPUB, PDF ou TXT)."
+                                else "Le fichier reçu ne correspond pas au format annoncé."))
                         } else {
                             val hash = computeContentHash(uri)
                             val existingCover = hash?.let(coverStore::findByHash)
                             val embeddedCover = if (existingCover == null)
                                 meta.coverBytes?.let { coverStore.saveBytes(it, hash) } else null
-                            repository.addBook(
+                            check(repository.addBook(
                                 BookEntity(
                                     title = meta.title, author = meta.author, filePath = uri.toString(), format = meta.format,
                                     coverPath = existingCover ?: embeddedCover ?: if (meta.format == "EPUB") "" else null,
                                     contentHash = hash
                                 )
-                            )
+                            ))
                             _webImportPhases.update { it + (url to WebImportPhase.SUCCEEDED) }
                             toast(trf("« %s » ajouté à ta bibliothèque", meta.title))
                         }

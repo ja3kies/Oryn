@@ -162,7 +162,8 @@ object GutendexClient {
     suspend fun downloadFromWeb(
         url: String,
         destination: File,
-        headers: Map<String, String> = emptyMap()
+        headers: Map<String, String> = emptyMap(),
+        allowedHosts: Set<String>? = null
     ) = withContext(Dispatchers.IO) {
         val parent = destination.parentFile ?: throw IOException("Dossier de destination invalide")
         parent.mkdirs()
@@ -172,7 +173,8 @@ object GutendexClient {
         try {
             repeat(6) { attempt ->
                 if (current.protocol != "https" || current.host.isBlank() ||
-                    current.userInfo != null || current.port !in setOf(-1, 443)
+                    current.userInfo != null || current.port !in setOf(-1, 443) ||
+                    allowedHosts != null && current.host.lowercase(java.util.Locale.ROOT) !in allowedHosts
                 ) throw IOException("URL HTTPS non autorisée")
 
                 val connection = current.openConnection() as HttpURLConnection
