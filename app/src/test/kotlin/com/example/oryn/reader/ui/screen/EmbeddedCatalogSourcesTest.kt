@@ -19,6 +19,12 @@ class EmbeddedCatalogSourcesTest {
         }
     }
 
+    @Test fun catalogueDirectoryExcludesOpenLibraryButKeepsInternetArchive() {
+        val sources = recentSources + classicSources + externalIndexes
+        assertTrue(sources.none { URI(it.url).host?.endsWith("openlibrary.org") == true })
+        assertEquals("https://archive.org", sources.single { it.name == "Internet Archive" }.url)
+    }
+
     @Test fun annasArchiveIsListedAsSeparateIndexWithTheSameEmbeddedEntryPoint() {
         val anna = externalIndexes.single { it.name == "Anna’s Archive" }
         assertEquals("https://annas-archive.gl", anna.url)
