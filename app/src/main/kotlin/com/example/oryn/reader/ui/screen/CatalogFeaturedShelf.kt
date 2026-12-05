@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -79,6 +80,11 @@ internal fun CatalogFeaturedShelf(onOpen: (LibrarySource) -> Unit) {
     val forward = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     val colors = MaterialTheme.colorScheme
 
+    val arrowColors = IconButtonDefaults.iconButtonColors(
+        contentColor = colors.onBackground,
+        disabledContentColor = colors.onBackground.copy(alpha = 0.38f)
+    )
+
     Column(Modifier.fillMaxWidth().padding(top = OrynSpace.xs)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -88,6 +94,7 @@ internal fun CatalogFeaturedShelf(onOpen: (LibrarySource) -> Unit) {
                 color = colors.onBackground
             )
             IconButton(
+                colors = arrowColors,
                 enabled = state.currentPage > 0 && !state.isScrollInProgress,
                 onClick = { scope.launch { state.scrollToPage((state.currentPage - 1).coerceAtLeast(0)) } }
             ) {
@@ -102,6 +109,7 @@ internal fun CatalogFeaturedShelf(onOpen: (LibrarySource) -> Unit) {
                 color = inkSecondary()
             )
             IconButton(
+                colors = arrowColors,
                 enabled = state.currentPage < selections.lastIndex && !state.isScrollInProgress,
                 onClick = { scope.launch { state.scrollToPage((state.currentPage + 1).coerceAtMost(selections.lastIndex)) } }
             ) {
