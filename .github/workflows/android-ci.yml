@@ -2,6 +2,11 @@ name: Android CI
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_preview:
+        description: Publish a signed APK to Oryn's preview channel after Android validation
+        type: boolean
+        default: false
   pull_request:
   push:
     branches:
@@ -157,3 +162,38 @@ jobs:
           path: |
             app/build/reports/androidTests/connected/
             build/device-captures/
+
+
+  publish-preview:
+    name: Publish durable test APK
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release/reading-experience' && inputs.publish_preview
+    needs: [build, android-device]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Fetch verified APK from this run
+        uses: actions/download-artifact@v4
+        with:
+          name: oryn-debug-apk
+          path: verified
+      - name: Publish only after all assets are present
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="oryn-preview-$GITHUB_RUN_NUMBER"
+          grep -Fx "commit=$GITHUB_SHA" verified/build-info.txt
+          digest="$(sed -n 's/^apk_sha256=//p' verified/build-info.txt)"
+          [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
+          printf '%s  %s\n' "$digest" verified/app-debug.apk | sha256sum -c
+          mv verified/app-debug.apk verified/oryn-preview.apk
+          # Refuse to overwrite published assets, even on a workflow rerun.
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --draft --prerelease --latest=false --title "Oryn Preview #$GITHUB_RUN_NUMBER" \
+            --notes "Test APK · Commit $GITHUB_SHA · [Android CI](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" verified/oryn-preview.apk
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq \
+            ".[] | select(.tag_name == \"$tag\" and .draft) | .assets[] | select(.name == \"oryn-preview.apk\" and .state == \"uploaded\") | .digest" \
+            | grep -Fx "sha256:$digest"
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
