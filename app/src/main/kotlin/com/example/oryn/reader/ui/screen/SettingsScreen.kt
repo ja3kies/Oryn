@@ -171,7 +171,7 @@ fun SettingsScreen(
                     AppAccentTheme.choices.forEach { accent ->
                         CloverAccentOption(
                             accent = accent,
-                            selected = currentAccent == accent,
+                            selected = currentAccent.visibleChoice == accent,
                             dark = dark,
                             onClick = { onAccentChange(accent) },
                             modifier = Modifier.weight(1f)

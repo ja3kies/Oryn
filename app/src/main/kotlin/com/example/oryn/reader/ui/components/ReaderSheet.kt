@@ -136,8 +136,7 @@ fun ReaderControlsSheet(
     modifier: Modifier = Modifier,
     initialFocus: ReaderSheetFocus = ReaderSheetFocus.ALL
 ) {
-    // Primary text/icons must remain readable even when the user selects a low-contrast
-    // accent (e.g. cherry rose). Use accent only on its matching primaryContainer surface.
+    // Sheet controls follow the app accent; the book page keeps its independent palette.
     val panel = readerChromeScheme(currentAccent)
     MaterialTheme(colorScheme = panel, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -521,7 +520,7 @@ private fun ColumnScope.AppearancePage(
             AppAccentTheme.choices.forEach { accent ->
                 CloverAccentOption(
                     accent = accent,
-                    selected = currentAccent == accent,
+                    selected = currentAccent.visibleChoice == accent,
                     dark = dark,
                     onClick = { onAccentChange(accent) },
                     modifier = Modifier.weight(1f)
