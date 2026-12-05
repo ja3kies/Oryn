@@ -13,6 +13,7 @@ on:
       - main
       - 'security/**'
       - 'feat/oryn-reader-150'
+      - 'preview/oryn-combined-20261205'
 
 permissions:
   contents: read
@@ -164,10 +165,59 @@ jobs:
             build/device-captures/
 
 
+  first-preview-upgrade:
+    name: Upgrade from signed Oryn build 175 without uninstalling
+    if: github.event_name == 'push' && github.ref == 'refs/heads/preview/oryn-combined-20261205'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+    steps:
+      - name: Fetch and verify the installed and candidate APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: oryn-debug-apk
+          path: candidate
+      - name: Pin both APKs before installing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15933762314/zip" > bridge.zip
+          echo '52a03f7633d5cc5edeafbf79a73d2c1e8ddadcfce9d0aba18e504adc4eac6685  bridge.zip' | sha256sum -c
+          unzip -p bridge.zip app-debug.apk > bridge.apk
+          echo 'd61fa55b5196867251b7dde1e12dbb612df989bb016229e62b35650d49f1fc31  bridge.apk' | sha256sum -c
+          grep -Fx "commit=$GITHUB_SHA" candidate/build-info.txt
+          digest="$(sed -n 's/^apk_sha256=//p' candidate/build-info.txt)"
+          [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
+          printf '%s  %s\n' "$digest" candidate/app-debug.apk | sha256sum -c
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install candidate over the real bridge and check retained app data
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install bridge.apk
+            adb shell "run-as com.example.oryn.reader sh -c 'echo retained > files-preview-upgrade-marker'"
+            adb install -r candidate/app-debug.apk
+            adb shell dumpsys package com.example.oryn.reader | grep -F 'versionName=1.2.15'
+            adb shell run-as com.example.oryn.reader cat files-preview-upgrade-marker | grep -Fx retained
+
   publish-preview:
     name: Publish durable test APK
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release/reading-experience' && inputs.publish_preview
-    needs: [build, android-device]
+    if: >-
+      ${{ !cancelled() && needs.build.result == 'success' && needs.android-device.result == 'success' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release/reading-experience' && inputs.publish_preview) ||
+       (github.event_name == 'push' && github.ref == 'refs/heads/preview/oryn-combined-20261205' && needs.first-preview-upgrade.result == 'success')) }}
+    needs: [build, android-device, first-preview-upgrade]
+    concurrency:
+      group: oryn-preview-publication
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -182,6 +232,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # The approved branch push can bootstrap the public channel only once.
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            previews="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[] | select(.tag_name | startswith("oryn-preview-")) | .tag_name')"
+            test -z "$previews"
+          fi
           tag="oryn-preview-$GITHUB_RUN_NUMBER"
           grep -Fx "commit=$GITHUB_SHA" verified/build-info.txt
           digest="$(sed -n 's/^apk_sha256=//p' verified/build-info.txt)"

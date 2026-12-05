@@ -3,57 +3,48 @@ package com.example.oryn.reader.ui.screen
 import com.example.oryn.reader.i18n.tr
 import com.example.oryn.reader.i18n.trf
 import com.example.oryn.reader.ui.components.OrynIcons
-import kotlinx.coroutines.delay
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
-import android.webkit.WebSettings
-import android.webkit.WebResourceResponse
 import android.webkit.WebResourceRequest
-import android.os.Build
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.LibraryAdd
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import com.example.oryn.reader.i18n.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -65,32 +56,53 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.background
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.ui.text.style.TextAlign
-import androidx.core.view.WindowCompat
-import android.view.ViewGroup
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.example.oryn.reader.rememberMainViewModel
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import com.example.oryn.reader.WebImportPhase
+import com.example.oryn.reader.i18n.Lang
+import com.example.oryn.reader.i18n.Text
+import com.example.oryn.reader.data.remote.catalogueImportName
+import com.example.oryn.reader.rememberMainViewModel
 import com.example.oryn.reader.ui.components.OrynNav
-import com.example.oryn.reader.ui.components.systemAnimationsEnabled
+import kotlinx.coroutines.delay
+import org.json.JSONArray
 
-private class DetectedFile(val url: String, val name: String, val userAgent: String?)
+private data class DetectedFile(val url: String, val name: String, val userAgent: String?, val fromCatalogue: Boolean = false)
+
+// Read only anchors on the current document. The Kotlin resolver independently checks provider,
+// publication identity and format; no arbitrary script, cookies, or WebView bridge is used.
+private const val FIND_EPUB_ANCHORS = """
+    Array.prototype.slice.call(document.querySelectorAll(
+        'a[href$=".epub"], a[href$=".epub3.images"], a[href$=".epub.images"], a[href$=".epub.noimages"]'
+    ), 0, 80).map(a => a.getAttribute('href')).filter(a => a && a.length <= 1024);
+"""
+
+private const val FIND_WIKISOURCE_EPUB = """
+    (() => {
+        const type = document.querySelector('#ws-data .ws-type');
+        const link = document.querySelector('#wikisource-download-epub a');
+        if (type?.textContent.trim().toLowerCase() !== 'book' || !link) return [];
+        const href = link.getAttribute('href');
+        return href && href.length <= 1024 ? [href] : [];
+    })();
+"""
+
+private fun sameDocument(first: String?, second: String?) =
+    first?.substringBefore('#') == second?.substringBefore('#')
 
 /** Android 9+ refuse le HTTP en clair : on passe toujours par HTTPS. */
 private fun String.toHttps(): String =
@@ -101,6 +113,14 @@ private val bookUrlPattern = Regex("""\.(epub\d?|pdf)(\.\w+)?$""")
 private fun looksLikeBook(url: String): Boolean =
     bookUrlPattern.containsMatchIn(Uri.parse(url).path.orEmpty().lowercase())
 
+// Standard Ebooks first shows a public download page. Leave this link to the
+// site rather than treating its HTML interstitial as a downloadable book.
+private fun isStandardEbooksDownloadLanding(url: String): Boolean {
+    val uri = Uri.parse(url)
+    return uri.host in setOf("standardebooks.org", "www.standardebooks.org") &&
+        uri.query == null && uri.path.orEmpty().contains("/downloads/")
+}
+
 private fun isSupportedDownload(name: String, mime: String?): Boolean {
     val lower = name.lowercase()
     return lower.endsWith(".epub") || lower.endsWith(".pdf") || lower.endsWith(".txt") ||
@@ -108,24 +128,30 @@ private fun isSupportedDownload(name: String, mime: String?): Boolean {
 }
 
 /**
- * Navigateur intégré plein écran : on parcourt un catalogue, et dès qu'un EPUB / PDF est
- * touché, un bouton « Ajouter à la bibliothèque » apparaît en bas.
+ * Public book pages can reveal a fixed native import bar as soon as a supported file is verified.
+ * Other sources retain the existing explicit web download action.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun WebLibraryDialog(title: String, startUrl: String, onClose: () -> Unit) {
+fun WebLibraryDialog(
+    title: String,
+    startUrl: String,
+    onReadBook: (Long) -> Unit = { OrynNav.openLibrary() },
+    onClose: () -> Unit
+) {
     val context = LocalContext.current
     val viewModel = rememberMainViewModel()
     val importPhases by viewModel.webImportPhases.collectAsState()
+    val books by viewModel.books.collectAsState()
     val colors = MaterialTheme.colorScheme
-    val motionEnabled = systemAnimationsEnabled(context)
 
     var webView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(100) }
     var currentUrl by remember { mutableStateOf(startUrl.toHttps()) }
-    var detected by remember { mutableStateOf<DetectedFile?>(null) }
-    var started by remember { mutableStateOf(false) }
+    var explicitFile by remember { mutableStateOf<DetectedFile?>(null) }
+    var publicFile by remember { mutableStateOf<DetectedFile?>(null) }
+    var documentGeneration by remember { mutableIntStateOf(0) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var cooldown by remember { mutableIntStateOf(0) }
 
@@ -242,13 +268,13 @@ fun WebLibraryDialog(title: String, startUrl: String, onClose: () -> Unit) {
                                     }
                                     // Only a top-level GET link is an intentional book
                                     // selection; an iframe or resource must not trigger UI.
-                                    if (request.isForMainFrame && request.method.equals("GET", ignoreCase = true) && looksLikeBook(url)) {
-                                        detected = DetectedFile(
+                                    if (request.isForMainFrame && request.method.equals("GET", ignoreCase = true) &&
+                                        looksLikeBook(url) && !isStandardEbooksDownloadLanding(url)) {
+                                        explicitFile = publicFile?.takeIf { it.url == url } ?: DetectedFile(
                                             url = url,
                                             name = URLUtil.guessFileName(url, null, null),
                                             userAgent = view.settings.userAgentString
                                         )
-                                        started = false
                                         return true
                                     }
                                     return false
@@ -288,12 +314,40 @@ fun WebLibraryDialog(title: String, startUrl: String, onClose: () -> Unit) {
 
                                 override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                                     errorMessage = null
+                                    documentGeneration++
+                                    explicitFile = null
+                                    publicFile = null
                                     currentUrl = url
                                     canGoBack = view.canGoBack()
                                 }
 
                                 override fun onPageFinished(view: WebView, url: String) {
+                                    if (!sameDocument(view.url, url)) return
                                     currentUrl = url
+                                    canGoBack = view.canGoBack()
+                                    val page = PublicWebBookPage.fromUrl(url) ?: return
+                                    val generation = documentGeneration
+                                    view.evaluateJavascript(if (page.isWikisource) FIND_WIKISOURCE_EPUB else FIND_EPUB_ANCHORS) { response ->
+                                        if (errorMessage != null || generation != documentGeneration ||
+                                            webView !== view || !sameDocument(view.url, url) ||
+                                            !sameDocument(currentUrl, url)) return@evaluateJavascript
+                                        val links = runCatching {
+                                            val array = JSONArray(response)
+                                            (0 until minOf(array.length(), 80)).map { array.optString(it) }
+                                        }.getOrNull() ?: return@evaluateJavascript
+                                        publicFile = page.resolveFile(links)
+                                            ?.takeIf { catalogueImportName(it.url, "EPUB") != null }
+                                            ?.let { DetectedFile(it.url, it.name, userAgent = null, fromCatalogue = true) }
+                                    }
+                                }
+
+                                override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                                    if (!sameDocument(currentUrl, url)) {
+                                        documentGeneration++
+                                        explicitFile = null
+                                        publicFile = null
+                                        currentUrl = url
+                                    }
                                     canGoBack = view.canGoBack()
                                 }
                             }
@@ -302,8 +356,7 @@ fun WebLibraryDialog(title: String, startUrl: String, onClose: () -> Unit) {
                                 val name = URLUtil.guessFileName(url, contentDisposition, mimetype)
                                 if (url.startsWith("https://", ignoreCase = true) &&
                                     isSupportedDownload(name, mimetype)) {
-                                    detected = DetectedFile(url, name, userAgent)
-                                    started = false
+                                    explicitFile = publicFile?.takeIf { it.url == url } ?: DetectedFile(url, name, userAgent)
                                 } else {
                                     Toast.makeText(
                                         context,
@@ -316,7 +369,10 @@ fun WebLibraryDialog(title: String, startUrl: String, onClose: () -> Unit) {
                             webView = this
                         }
                     },
-                    onRelease = { it.destroy() }
+                    onRelease = {
+                        if (webView === it) webView = null
+                        it.destroy()
+                    }
                 )
 
                 errorMessage?.let { message ->
@@ -345,110 +401,91 @@ fun WebLibraryDialog(title: String, startUrl: String, onClose: () -> Unit) {
                 }
                 }
 
-                AnimatedVisibility(
-                    visible = detected != null,
-                    enter = if (motionEnabled) slideInVertically { it } else EnterTransition.None,
-                    exit = if (motionEnabled) slideOutVertically { it } else ExitTransition.None
-                ) {
-                    val file = detected
-                    val phase = if (started && file != null) importPhases[file.url] else null
-                    val busy = started && (phase == null || phase.inProgress)
-                    Surface(
-                        color = colors.surfaceContainerHighest,
-                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                        shadowElevation = 12.dp
-                    ) {
-                        Column(
-                            Modifier.navigationBarsPadding().padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(OrynIcons.BookOpen, null, tint = colors.primary)
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        file?.name.orEmpty(),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        tr(when (phase) {
-                                            WebImportPhase.DOWNLOADING -> "Téléchargement du livre…"
-                                            WebImportPhase.IMPORTING -> "Vérification et ajout à la bibliothèque…"
-                                            WebImportPhase.SUCCEEDED -> "Livre ajouté à la bibliothèque"
-                                            WebImportPhase.FAILED -> "Échec de l’import. Réessaie ou choisis un autre lien."
-                                            null -> "Lien de fichier détecté · pas encore téléchargé"
-                                        }),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (phase == WebImportPhase.FAILED) colors.error else colors.onSurfaceVariant,
-                                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                                    )
-                                }
+                val file = (explicitFile ?: publicFile).takeIf { errorMessage == null }
+                if (file != null) {
+                    val bookId = if (file.fromCatalogue) catalogueImportName(file.url, "EPUB")?.let { name ->
+                        books.orEmpty().firstOrNull { it.filePath.endsWith("/$name") }?.id
+                    } else null
+                    WebBookImportBar(
+                        phase = if (bookId != null) WebImportPhase.SUCCEEDED else importPhases[file.url],
+                        readyToRead = bookId != null,
+                        onImport = {
+                            if (file.fromCatalogue) {
+                                viewModel.addCatalogueBook(file.url, "EPUB")
+                            } else {
+                                val sameHost = runCatching {
+                                    Uri.parse(currentUrl).host?.equals(Uri.parse(file.url).host, ignoreCase = true) == true
+                                }.getOrDefault(false)
+                                viewModel.addFromWeb(
+                                    url = file.url,
+                                    fileName = file.name,
+                                    userAgent = file.userAgent,
+                                    cookie = CookieManager.getInstance().getCookie(file.url),
+                                    referer = currentUrl.takeIf { sameHost }
+                                )
                             }
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                TextButton(onClick = {
-                                    detected = null
-                                    started = false
-                                }, enabled = !busy) {
-                                    Text(tr(if (phase == WebImportPhase.SUCCEEDED) "Fermer" else "Annuler"))
-                                }
-                                Button(
-                                    enabled = !busy && file != null,
-                                    onClick = {
-                                        if (phase == WebImportPhase.SUCCEEDED) {
-                                            onClose()
-                                            OrynNav.openLibrary()
-                                        } else if (file != null) {
-                                            started = true
-                                            // Le referer ne fuit que si le host du fichier
-                                            // est le même que celui de la page (jamais vers un CDN tiers)
-                                            val sameHost = try {
-                                                java.net.URI(currentUrl).host?.equals(
-                                                    java.net.URI(file.url).host, ignoreCase = true
-                                                ) == true
-                                            } catch (_: Exception) { false }
-                                            viewModel.addFromWeb(
-                                                url = file.url,
-                                                fileName = file.name,
-                                                userAgent = file.userAgent,
-                                                cookie = CookieManager.getInstance().getCookie(file.url),
-                                                referer = if (sameHost) currentUrl else null
-                                            )
-                                        }
-                                    }
-                                ) {
-                                    if (busy) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
-                                            strokeWidth = 2.dp,
-                                            color = colors.onPrimary
-                                        )
-                                    } else {
-                                        Icon(
-                                            if (phase == WebImportPhase.SUCCEEDED) OrynIcons.Check else OrynIcons.Plus,
-                                            null, modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                    Text(
-                                        when {
-                                            phase == WebImportPhase.SUCCEEDED -> tr("  Voir la bibliothèque")
-                                            phase == WebImportPhase.FAILED -> tr("  Réessayer l’import")
-                                            busy -> tr("  Traitement…")
-                                            else -> tr("  Télécharger et ajouter")
-                                        }
-                                    )
-                                }
-                            }
+                        },
+                        onOpen = {
+                            onClose()
+                            if (bookId != null) onReadBook(bookId) else OrynNav.openLibrary()
                         }
+                    )
+                } else {
+                    Spacer(Modifier.navigationBarsPadding())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WebBookImportBar(
+    phase: WebImportPhase?,
+    readyToRead: Boolean,
+    onImport: () -> Unit,
+    onOpen: () -> Unit
+) {
+    val busy = phase?.inProgress == true
+    val succeeded = phase == WebImportPhase.SUCCEEDED
+    val colors = MaterialTheme.colorScheme
+    Surface(color = colors.surface) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().testTag("web-book-import-bar")) {
+            HorizontalDivider(color = colors.outlineVariant)
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (phase == WebImportPhase.FAILED || succeeded) {
+                    Text(
+                        tr(if (succeeded) "Livre ajouté à la bibliothèque"
+                            else "Échec de l’import. Réessaie ou choisis un autre lien."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (succeeded) colors.onSurfaceVariant else colors.error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                }
+                Button(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    enabled = !busy,
+                    onClick = if (succeeded) onOpen else onImport
+                ) {
+                    if (busy) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.size(8.dp))
                     }
+                    Text(
+                        when (phase) {
+                            WebImportPhase.DOWNLOADING -> tr("Téléchargement du livre…")
+                            WebImportPhase.IMPORTING -> tr("Vérification et ajout à la bibliothèque…")
+                            WebImportPhase.SUCCEEDED -> if (readyToRead) {
+                                if (Lang.isEnglish) "Read" else "Lire"
+                            } else tr("  Voir la bibliothèque").trimStart()
+                            WebImportPhase.FAILED -> tr("  Réessayer l’import").trimStart()
+                            null -> tr("  Télécharger et ajouter").trimStart()
+                        },
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }

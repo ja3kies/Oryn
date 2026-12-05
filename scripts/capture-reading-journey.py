@@ -70,7 +70,7 @@ def capture_discover_themes():
                 capture("05-catalog-second-light")
                 tap("Livre précédent", "Previous book")
                 wait_for("1 / 3")
-            tap("Rechercher un classique", "Search for a classic")
+            tap("Rechercher un livre", "Find a book")
             wait_for("Titre ou auteur…", "Title or author…")
             capture(f"05-explore-{name}")
     finally:
