@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,24 +32,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.example.oryn.reader.WebImportPhase
 import com.example.oryn.reader.data.local.entity.BookEntity
 import com.example.oryn.reader.data.remote.CatalogEdition
-import com.example.oryn.reader.data.remote.CatalogSearchResult
+import com.example.oryn.reader.data.remote.CatalogProvider
+import com.example.oryn.reader.data.remote.CatalogSearchSession
+import com.example.oryn.reader.data.remote.CatalogSourceReply
 import com.example.oryn.reader.data.remote.CatalogWork
 import com.example.oryn.reader.data.remote.FederatedCatalog
 import com.example.oryn.reader.data.remote.catalogueImportName
@@ -62,6 +70,8 @@ import com.example.oryn.reader.ui.components.navBarClearance
 import com.example.oryn.reader.ui.theme.OrynShape
 import com.example.oryn.reader.ui.theme.OrynSpace
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import java.util.Locale
 
 private val searchLanguages = listOf("" to "Toutes", "fr" to "Français", "en" to "English", "es" to "Español")
@@ -73,7 +83,7 @@ internal fun FederatedCatalogueScreen(
     header: @Composable () -> Unit,
     onSite: (LibrarySource) -> Unit,
     onReadBook: (Long) -> Unit,
-    searchCatalogues: suspend (String, String?) -> CatalogSearchResult = FederatedCatalog::search
+    searchSource: suspend (CatalogProvider, String, String?) -> CatalogSourceReply = FederatedCatalog::searchSource
 ) {
     val focus = LocalFocusManager.current
     val viewModel = rememberMainViewModel()
@@ -85,9 +95,13 @@ internal fun FederatedCatalogueScreen(
     var submitted by rememberSaveable { mutableStateOf("") }
     var language by rememberSaveable { mutableStateOf("") }
     var request by rememberSaveable { mutableIntStateOf(0) }
-    var result by remember(submitted, language, request) { mutableStateOf<CatalogSearchResult?>(null) }
-    var failed by remember(submitted, language, request) { mutableStateOf(false) }
-    val searching = submitted.isNotBlank() && result == null && !failed
+    val providers = remember { FederatedCatalog.providers }
+    var session by remember(submitted, language, request) {
+        mutableStateOf(CatalogSearchSession(submitted, providers))
+    }
+    var attempts by remember(submitted, language, request) { mutableStateOf(emptyMap<CatalogProvider, Int>()) }
+    var sourcesExpanded by remember(submitted, language, request) { mutableStateOf(false) }
+    val searching = submitted.isNotBlank() && session.isSearching
 
     fun submit() {
         val query = draft.trim()
@@ -96,19 +110,27 @@ internal fun FederatedCatalogueScreen(
         submitted = query
         request++
     }
-    LaunchedEffect(submitted, language, request) {
-        if (submitted.isBlank()) return@LaunchedEffect
-        try {
-            result = searchCatalogues(submitted, language.ifBlank { null })
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            failed = true
+
+    val activeQuery = submitted
+    val activeLanguage = language.ifBlank { null }
+    if (activeQuery.isNotBlank()) providers.forEach { provider ->
+        key(provider) {
+            LaunchedEffect(activeQuery, activeLanguage, request, attempts[provider]) {
+                val reply = try {
+                    searchSource(provider, activeQuery, activeLanguage)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    CatalogSourceReply.Failed
+                }
+                coroutineContext.ensureActive()
+                session = session.withReply(provider, reply)
+            }
         }
     }
 
     LazyColumn(
-        modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp),
+        modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp).testTag("oryn-catalog-list"),
         contentPadding = PaddingValues(bottom = navBarClearance),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -148,31 +170,97 @@ internal fun FederatedCatalogueScreen(
                 }
             }
         }
-        val found = result
-        when {
-            searching -> item { SearchStatus(tr("Recherche dans les catalogues…")) }
-            failed -> item {
-                SearchStatus(tr("Impossible de joindre les catalogues."))
-                OutlinedButton(onClick = { request++ }) { Text(tr("Réessayer")) }
+        if (submitted.isNotBlank()) {
+            item(key = "catalog-results-heading") {
+                Text(trf("Résultats pour « %s »", submitted), style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.semantics { heading() })
             }
-            found != null -> {
-                item {
-                    Text(trf("Résultats pour « %s »", submitted), style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.semantics { heading() })
+            item(key = "catalog-source-status") {
+                CatalogSourceStatus(
+                    session.replies,
+                    expanded = sourcesExpanded,
+                    onExpand = { sourcesExpanded = !sourcesExpanded },
+                    onRetry = { provider ->
+                        val retry = session.retry(provider)
+                        if (retry !== session) {
+                            session = retry
+                            attempts = attempts + (provider to ((attempts[provider] ?: 0) + 1))
+                        }
+                    }
+                )
+            }
+            if (session.groups.isEmpty() && !searching) item(key = "catalog-empty") {
+                val message = when {
+                    session.replies.values.all { it == CatalogSourceReply.Failed } ->
+                        "Impossible de joindre les catalogues."
+                    session.hasFailures -> "Aucun résultat dans les sources qui ont répondu."
+                    else -> "Aucun livre trouvé."
                 }
-                if (found.failedSources.isNotEmpty()) item {
-                    val names = found.failedSources.joinToString { it.displayName }
-                    SearchStatus(trf("Sources indisponibles : %s", names))
-                    OutlinedButton(onClick = { request++ }) { Text(tr("Réessayer")) }
+                SearchStatus(tr(message))
+            }
+            items(session.groups, key = { it.key }) { work ->
+                CatalogWorkCard(work, booksByFile, phases,
+                    onDownload = { url, format -> viewModel.addCatalogueBook(url, format) },
+                    onSite = onSite, onReadBook = onReadBook)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CatalogSourceStatus(
+    replies: Map<CatalogProvider, CatalogSourceReply>,
+    expanded: Boolean,
+    onExpand: () -> Unit,
+    onRetry: (CatalogProvider) -> Unit
+) {
+    val finished = replies.values.count { it != CatalogSourceReply.Searching }
+    val failures = replies.values.count { it == CatalogSourceReply.Failed }
+    val summary = if (failures == 0) trf("Catalogues : %s/%s terminés", finished, replies.size)
+        else trf("Catalogues : %s/%s terminés · Échecs : %s", finished, replies.size, failures)
+    val disclosureState = tr(if (expanded) "Détails affichés" else "Détails masqués")
+    Column {
+        Surface(
+            onClick = onExpand,
+            shape = RoundedCornerShape(OrynShape.control),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("oryn-catalog-sources")
+                .semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    stateDescription = disclosureState
                 }
-                if (found.groups.isEmpty()) item {
-                    SearchStatus(tr(if (found.failedSources.isEmpty()) "Aucun livre trouvé."
-                        else "Aucun résultat dans les sources qui ont répondu."))
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = OrynSpace.sm, vertical = OrynSpace.xs),
+                horizontalArrangement = Arrangement.spacedBy(OrynSpace.xs),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(summary, Modifier.weight(1f), color = inkSecondary(), style = MaterialTheme.typography.bodyMedium)
+                Icon(OrynIcons.Chevron, null, modifier = Modifier.size(20.dp).rotate(if (expanded) 90f else 0f))
+            }
+        }
+        if (expanded) replies.forEach { (provider, reply) ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = OrynSpace.sm),
+                horizontalArrangement = Arrangement.spacedBy(OrynSpace.xs),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(provider.displayName, style = MaterialTheme.typography.labelLarge)
+                    val status = when (reply) {
+                        CatalogSourceReply.Searching -> tr("Recherche en cours")
+                        CatalogSourceReply.Failed -> tr("Indisponible")
+                        is CatalogSourceReply.Found -> if (reply.editions.isEmpty()) tr("Aucun résultat")
+                            else if (reply.editions.size == 1) tr("1 édition trouvée")
+                            else trf("%s éditions trouvées", reply.editions.size)
+                    }
+                    Text(status, style = MaterialTheme.typography.bodySmall, color = inkSecondary())
                 }
-                items(found.groups, key = { it.key }) { work ->
-                    CatalogWorkCard(work, booksByFile, phases,
-                        onDownload = { url, format -> viewModel.addCatalogueBook(url, format) },
-                        onSite = onSite, onReadBook = onReadBook)
+                if (reply == CatalogSourceReply.Failed) {
+                    IconButton(onClick = { onRetry(provider) },
+                        modifier = Modifier.testTag("oryn-catalog-retry-${provider.name}")) {
+                        Icon(OrynIcons.Refresh, trf("Relancer la recherche dans %s", provider.displayName))
+                    }
                 }
             }
         }
@@ -201,12 +289,17 @@ internal fun CatalogWorkCard(
                 Text(work.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                 if (work.author.isNotBlank()) Text(work.author, color = inkSecondary(), style = MaterialTheme.typography.bodySmall)
             }
-            if (work.editions.size > 1) {
-                TextButton(onClick = { expanded = !expanded }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(if (expanded) tr("Masquer les éditions") else trf("Voir les %s éditions", work.editions.size))
-                }
+            val first = work.editions.firstOrNull()
+            val firstDownload = work.editions.firstOrNull { edition ->
+                val url = edition.downloadUrl
+                val format = edition.format
+                url != null && format != null && catalogueImportName(url, format) != null
             }
-            if (expanded || work.editions.size == 1) work.editions.forEachIndexed { index, edition ->
+            // Do not hide a new verified import or move the original action when a source joins.
+            val preview = listOfNotNull(first, firstDownload).distinctBy { it.key }
+            val extra = work.editions.filterNot { edition -> preview.any { it.key == edition.key } }
+            val visible = if (expanded) preview + extra else preview
+            visible.forEachIndexed { index, edition ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 val url = edition.downloadUrl
                 val format = edition.format
@@ -214,6 +307,15 @@ internal fun CatalogWorkCard(
                     catalogueImportName(url, format)?.let(booksByFile::get)
                 } else null
                 CatalogEditionRow(edition, saved, url?.let(phases::get), onDownload, onSite, onReadBook)
+            }
+            if (extra.isNotEmpty()) {
+                TextButton(onClick = { expanded = !expanded }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(when {
+                        expanded -> tr("Masquer les autres éditions")
+                        extra.size == 1 -> tr("Voir l’autre édition")
+                        else -> trf("Voir les %s autres éditions", extra.size)
+                    })
+                }
             }
         }
     }

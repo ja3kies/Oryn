@@ -32,7 +32,7 @@ object GutendexClient {
     private const val USER_AGENT = "OrynReader/1.0 (Android)"
     private const val MAX_API_RESPONSE_BYTES = 2 * 1024 * 1024
     private const val MAX_COVER_BYTES = 15 * 1024 * 1024
-    private const val MAX_BOOK_DOWNLOAD_BYTES = 100L * 1024 * 1024
+    internal const val MAX_BOOK_DOWNLOAD_BYTES = 100L * 1024 * 1024
 
     /** Gutendex d'abord ; s'il est injoignable, repli sur le catalogue OPDS officiel de Gutenberg. */
     suspend fun search(query: String, language: String?, page: Int): OnlinePage =
@@ -163,7 +163,7 @@ object GutendexClient {
         url: String,
         destination: File,
         headers: Map<String, String> = emptyMap(),
-        allowedHosts: Set<String>? = null
+        allowedUrl: ((URL) -> Boolean)? = null
     ) = withContext(Dispatchers.IO) {
         val parent = destination.parentFile ?: throw IOException("Dossier de destination invalide")
         parent.mkdirs()
@@ -174,7 +174,7 @@ object GutendexClient {
             repeat(6) { attempt ->
                 if (current.protocol != "https" || current.host.isBlank() ||
                     current.userInfo != null || current.port !in setOf(-1, 443) ||
-                    allowedHosts != null && current.host.lowercase(java.util.Locale.ROOT) !in allowedHosts
+                    allowedUrl?.invoke(current) == false
                 ) throw IOException("URL HTTPS non autorisée")
 
                 val connection = current.openConnection() as HttpURLConnection

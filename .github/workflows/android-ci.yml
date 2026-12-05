@@ -146,6 +146,23 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Prepare update evidence capture
+        if: github.head_ref == 'feat/oryn-update-and-explorer-review-20261205'
+        run: |
+          cat > "$RUNNER_TEMP/oryn-capture-updates.sh" <<'BASH'
+          set -euo pipefail
+          ./gradlew :app:installDebug :app:installDebugAndroidTest
+          mkdir -p build/device-captures
+          adb shell am instrument -w -e class com.example.oryn.reader.ui.OrynUpdateFlowUiTest \
+            com.example.oryn.reader.test/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee build/device-captures/update-instrumentation.txt
+          grep -F 'OK (4 tests)' build/device-captures/update-instrumentation.txt
+          for mode in light dark; do
+            file="oryn-update-sheet-$mode.png"
+            adb exec-out run-as com.example.oryn.reader cat "files/$file" > "build/device-captures/$file"
+            signature="$(od -An -tx1 -N8 "build/device-captures/$file" | tr -d '[:space:]')"
+            test "$signature" = "89504e470d0a1a0a"
+          done
+          BASH
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -155,6 +172,7 @@ jobs:
             ./gradlew :app:installDebug
             python3 scripts/capture-reading-journey.py || touch build/device-captures/journey-failed
             ./gradlew :app:connectedDebugAndroidTest
+            if [ "$GITHUB_HEAD_REF" = "feat/oryn-update-and-explorer-review-20261205" ]; then bash "$RUNNER_TEMP/oryn-capture-updates.sh"; fi
             test ! -f build/device-captures/journey-failed
       - uses: actions/upload-artifact@v4
         if: always()

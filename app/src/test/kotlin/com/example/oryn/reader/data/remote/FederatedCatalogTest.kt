@@ -128,18 +128,52 @@ class FederatedCatalogTest {
         assertTrue(wikisourceEditions(title, "en") { throw AssertionError("French source should be skipped") }.isEmpty())
     }
 
-    @Test fun parallelSearchPreservesResultsWhenOtherSourcesFail() = runTest {
-        val edition = CatalogEdition("gutenberg:1", CatalogProvider.GUTENBERG, "Test", "Jane Austen", "en",
-            "#1", null, null, "https://www.gutenberg.org/ebooks/1")
-        val sources: Map<CatalogProvider, CatalogSearch> = mapOf(
-            CatalogProvider.GUTENBERG to { _, _ -> delay(40); listOf(edition) },
-            CatalogProvider.STANDARD_EBOOKS to { _, _ -> delay(10_000); emptyList() },
-            CatalogProvider.OPEN_LIBRARY to { _, _ -> throw org.json.JSONException("invalid") }
-        )
-        val search = searchCatalog("Test", null, sources, timeoutMillis = 100)
-        assertEquals(listOf(edition), search.groups.single().editions)
-        assertEquals(setOf(CatalogProvider.STANDARD_EBOOKS, CatalogProvider.OPEN_LIBRARY), search.failedSources)
-        assertTrue(searchCatalog(" ", null, sources).groups.isEmpty())
+    @Test fun providerTimeoutAndMalformedResponseAreNotEmptyResults() = runTest {
+        val delayThenReply: CatalogSearch = { _, _ -> delay(10_000); emptyList() }
+        assertEquals(CatalogSourceReply.Failed, catalogSourceReply("Test", null, delayThenReply, timeoutMillis = 100))
+        val badJson: CatalogSearch = { _, _ -> throw org.json.JSONException("invalid") }
+        assertEquals(CatalogSourceReply.Failed, catalogSourceReply("Test", null, badJson))
+        val goodEmpty: CatalogSearch = { query, lang ->
+            assertEquals("Test", query)
+            assertEquals("fr", lang)
+            emptyList()
+        }
+        assertEquals(CatalogSourceReply.Found(emptyList()), catalogSourceReply(" Test ", "fr-FR", goodEmpty))
+        assertEquals(CatalogSourceReply.Found(emptyList()), catalogSourceReply(" ", null, badJson))
+    }
+
+    @Test fun cancellationIsNotReportedAsAnUnavailableSource() = runTest {
+        val cancelled: CatalogSearch = { _, _ -> throw kotlinx.coroutines.CancellationException("new query") }
+        try {
+            catalogSourceReply("Pride", null, cancelled)
+            fail("Cancellation should propagate")
+        } catch (_: kotlinx.coroutines.CancellationException) { }
+    }
+
+    @Test fun slowAndRetriedSourcesDoNotReplaceVisibleWorksOrTheirFirstEditions() {
+        val early = CatalogEdition("open:1", CatalogProvider.OPEN_LIBRARY, "Pride and Prejudice", "Jane Austen", "en",
+            null, null, null, "https://openlibrary.org/works/OL66554W")
+        val alternate = early.copy(key = "gutenberg:1342", provider = CatalogProvider.GUTENBERG,
+            downloadUrl = "https://www.gutenberg.org/ebooks/1342.epub3.images", format = "EPUB")
+        val strongerMatch = alternate.copy(key = "gutenberg:42", title = "Pride")
+        val providerSet = listOf(CatalogProvider.OPEN_LIBRARY, CatalogProvider.WIKISOURCE, CatalogProvider.GUTENBERG)
+        val session = CatalogSearchSession("Pride", providerSet)
+            .withReply(CatalogProvider.OPEN_LIBRARY, CatalogSourceReply.Found(listOf(early)))
+        assertTrue(session.isSearching)
+        assertSame(early, session.groups.single().editions.single())
+        assertSame(session, session.retry(CatalogProvider.OPEN_LIBRARY))
+        val failed = session.withReply(CatalogProvider.GUTENBERG, CatalogSourceReply.Failed)
+        assertTrue(failed.hasFailures)
+        val retry = failed.retry(CatalogProvider.GUTENBERG)
+        assertFalse(retry.hasFailures)
+        assertSame(failed.groups, retry.groups)
+        assertSame(retry, retry.retry(CatalogProvider.GUTENBERG))
+        val result = retry.withReply(CatalogProvider.GUTENBERG, CatalogSourceReply.Found(listOf(alternate, strongerMatch)))
+            .withReply(CatalogProvider.WIKISOURCE, CatalogSourceReply.Found(emptyList()))
+        assertEquals(listOf(early.title, "Pride"), result.groups.map { it.title })
+        assertEquals(listOf(early, alternate), result.groups.first().editions)
+        assertFalse(result.isSearching)
+        assertSame(result, result.withReply(CatalogProvider.GUTENBERG, CatalogSourceReply.Failed))
     }
 
     @Test fun groupingPreservesEditionsAndDoesNotGuessTranslatedTitles() {
