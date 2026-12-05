@@ -212,9 +212,13 @@ internal class OrynUpdatesViewModel(application: Application) : AndroidViewModel
                 }
                 else -> {
                     val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.updates", file)
-                    activity.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,
-                        "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                    state.copy(phase = UpdatePhase.Installer, error = null)
+                    val installIntent = systemInstallIntent(activity.packageManager, uri)
+                    if (installIntent == null) {
+                        state.copy(phase = UpdatePhase.Verified, error = UpdateError.Installer)
+                    } else {
+                        activity.startActivity(installIntent)
+                        state.copy(phase = UpdatePhase.Installer, error = null)
+                    }
                 }
             }
         } catch (_: Exception) {

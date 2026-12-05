@@ -131,7 +131,9 @@ class OrynUpdateFlowUiTest {
         }
         ui.onNodeWithText(trf("Nouveautés d’Oryn %s", "1.2.15")).assertIsDisplayed()
         val instrument = InstrumentationRegistry.getInstrumentation()
-        val screenshot = checkNotNull(instrument.uiAutomation.takeScreenshot())
+        val automation = instrument.uiAutomation
+        automation.waitForIdle(500, 5_000)
+        val screenshot = checkNotNull(automation.takeScreenshot())
         try {
             val suffix = if (dark) "dark" else "light"
             File(instrument.targetContext.filesDir, "oryn-update-sheet-$suffix.png").outputStream().use {
