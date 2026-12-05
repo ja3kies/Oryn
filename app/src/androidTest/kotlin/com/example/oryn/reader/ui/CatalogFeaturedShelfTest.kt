@@ -10,9 +10,10 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -43,7 +44,11 @@ class CatalogFeaturedShelfTest {
 
         compose.onNodeWithContentDescription(tr("Livre précédent")).assertIsNotEnabled()
         compose.onNodeWithTag("catalog-featured-book-0").assertIsDisplayed()
-        compose.onNodeWithTag("catalog-featured-shelf").performTouchInput { swipeLeft() }
+        compose.onNodeWithTag("catalog-featured-shelf").performTouchInput {
+            // Start inside the current card, not at the clipped preview or system gesture edge.
+            swipe(start = percentOffset(0.72f, 0.5f), end = percentOffset(0.08f, 0.5f), durationMillis = 350)
+        }
+        compose.onNodeWithText("2 / 3").assertIsDisplayed()
         compose.onNodeWithTag("catalog-featured-book-1").assertIsDisplayed().performClick()
         compose.runOnIdle {
             assertEquals(
