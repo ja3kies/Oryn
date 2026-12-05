@@ -155,6 +155,7 @@ jobs:
             ./gradlew :app:installDebug
             python3 scripts/capture-reading-journey.py || touch build/device-captures/journey-failed
             ./gradlew :app:connectedDebugAndroidTest
+            if [ "$GITHUB_HEAD_REF" = "feat/oryn-update-and-explorer-review-20261205" ]; then bash -euo pipefail -c 'mkdir -p build/device-captures; for mode in light dark; do file="oryn-update-sheet-$mode.png"; adb exec-out run-as com.example.oryn.reader cat "files/$file" > "build/device-captures/$file"; test -s "build/device-captures/$file"; done'; fi
             test ! -f build/device-captures/journey-failed
       - uses: actions/upload-artifact@v4
         if: always()

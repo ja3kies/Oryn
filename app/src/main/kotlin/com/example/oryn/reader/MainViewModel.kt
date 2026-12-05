@@ -24,7 +24,7 @@ import com.example.oryn.reader.data.local.preferences.UserPreferencesRepository
 import com.example.oryn.reader.data.remote.GutendexClient
 import com.example.oryn.reader.data.remote.OnlineBook
 import com.example.oryn.reader.data.remote.catalogueImportName
-import com.example.oryn.reader.data.remote.catalogueDownloadHosts
+import com.example.oryn.reader.data.remote.catalogueDownloadPolicy
 import com.example.oryn.reader.data.repository.LibraryMutationCoordinator
 import com.example.oryn.reader.data.repository.discardUnreferencedOwnedFiles
 import com.example.oryn.reader.data.repository.ownedBookFile
@@ -474,7 +474,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 libraryMutations.stageThenMutate(
                     stage = {
                         GutendexClient.downloadFromWeb(url, incoming, headers,
-                            allowedHosts = catalogueDownloadHosts(url).takeIf { expectedFormat != null })
+                            allowedUrl = expectedFormat?.let { catalogueDownloadPolicy(url) })
                     },
                     publish = publish@{
                         _webImportPhases.update { it + (url to WebImportPhase.IMPORTING) }

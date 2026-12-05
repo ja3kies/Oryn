@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.example.oryn.reader.data.local.entity.BookEntity
 import com.example.oryn.reader.ui.components.FloatingActionNavBar
 import com.example.oryn.reader.ui.components.OrynNav
+import com.example.oryn.reader.ui.screen.OrynUpgradeNotice
 import com.example.oryn.reader.ui.components.AmbientBackdrop
 import com.example.oryn.reader.ui.components.systemAnimationsEnabled
 import com.example.oryn.reader.ui.screen.BookmarksScreen
@@ -194,6 +195,11 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                 }
+                            }
+
+                            if (route == "home" && onboardingComplete == true && booksState != null &&
+                                selectedBookId == null) {
+                                OrynUpgradeNotice()
                             }
 
                             FloatingActionNavBar(

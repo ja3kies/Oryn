@@ -30,7 +30,8 @@ internal enum class CatalogProvider(val displayName: String) {
     GUTENBERG("Project Gutenberg"),
     STANDARD_EBOOKS("Standard Ebooks"),
     OPEN_LIBRARY("Open Library"),
-    WIKISOURCE("Wikisource")
+    WIKISOURCE("Wikisource"),
+    INTERNET_ARCHIVE("Internet Archive")
 }
 
 internal data class CatalogEdition(
@@ -47,8 +48,6 @@ internal data class CatalogEdition(
 
 internal data class CatalogWork(val key: String, val title: String, val author: String, val editions: List<CatalogEdition>)
 
-internal data class CatalogSearchResult(val groups: List<CatalogWork>, val failedSources: Set<CatalogProvider>)
-
 internal typealias CatalogSearch = suspend (String, String?) -> List<CatalogEdition>
 internal typealias CatalogFetch = suspend (HttpUrl) -> String
 
@@ -57,40 +56,72 @@ internal object FederatedCatalog {
         CatalogProvider.GUTENBERG to { query, lang -> gutenbergEditions(query, lang, ::fetchPublicCatalog) },
         CatalogProvider.STANDARD_EBOOKS to { query, lang -> standardEditions(query, lang, ::fetchPublicCatalog) },
         CatalogProvider.OPEN_LIBRARY to { query, lang -> openLibraryEditions(query, lang, ::fetchPublicCatalog) },
-        CatalogProvider.WIKISOURCE to { query, lang -> wikisourceEditions(query, lang, ::fetchPublicCatalog) }
+        CatalogProvider.WIKISOURCE to { query, lang -> wikisourceEditions(query, lang, ::fetchPublicCatalog) },
+        CatalogProvider.INTERNET_ARCHIVE to { query, lang -> internetArchiveEditions(query, lang, ::fetchPublicCatalog) }
     )
 
-    suspend fun search(query: String, language: String? = null): CatalogSearchResult =
-        searchCatalog(query, language, sources)
+    val providers: List<CatalogProvider> get() = sources.keys.toList()
+
+    suspend fun searchSource(provider: CatalogProvider, query: String, language: String?): CatalogSourceReply =
+        catalogSourceReply(query, language, sources.getValue(provider))
 }
 
-internal suspend fun searchCatalog(
+internal sealed interface CatalogSourceReply {
+    data object Searching : CatalogSourceReply
+    data object Failed : CatalogSourceReply
+    data class Found(val editions: List<CatalogEdition>) : CatalogSourceReply
+}
+
+internal suspend fun catalogSourceReply(
     query: String,
     language: String?,
-    sources: Map<CatalogProvider, CatalogSearch>,
+    source: CatalogSearch,
     timeoutMillis: Long = 15_000
-): CatalogSearchResult = supervisorScope {
+): CatalogSourceReply {
     val term = query.trim().take(180)
-    if (term.isBlank()) return@supervisorScope CatalogSearchResult(emptyList(), emptySet())
+    if (term.isBlank()) return CatalogSourceReply.Found(emptyList())
     val lang = language?.takeIf { it.isNotBlank() }?.let(::languageCode)
-    val replies = sources.map { (provider, source) ->
-        async {
-            provider to try {
-                withTimeoutOrNull(timeoutMillis) { source(term, lang) }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: IOException) {
-                null
-            } catch (_: org.json.JSONException) {
-                null
-            }
+    return try {
+        withTimeoutOrNull(timeoutMillis) { CatalogSourceReply.Found(source(term, lang)) }
+            ?: CatalogSourceReply.Failed
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: IOException) {
+        CatalogSourceReply.Failed
+    } catch (_: org.json.JSONException) {
+        CatalogSourceReply.Failed
+    }
+}
+
+/** Incorporates each reply as it arrives, without moving already displayed results. */
+internal class CatalogSearchSession private constructor(
+    private val query: String,
+    val replies: Map<CatalogProvider, CatalogSourceReply>,
+    val groups: List<CatalogWork>
+) {
+    constructor(query: String, providers: List<CatalogProvider>) :
+        this(query, providers.associateWith { CatalogSourceReply.Searching }, emptyList())
+
+    val isSearching: Boolean get() = CatalogSourceReply.Searching in replies.values
+    val hasFailures: Boolean get() = CatalogSourceReply.Failed in replies.values
+
+    fun withReply(provider: CatalogProvider, reply: CatalogSourceReply): CatalogSearchSession {
+        if (replies[provider] != CatalogSourceReply.Searching || reply == CatalogSourceReply.Searching) return this
+        val updated = replies + (provider to reply)
+        val editions = updated.values.filterIsInstance<CatalogSourceReply.Found>().flatMap { it.editions }
+        val byKey = groupCatalogEditions(editions, query).associateBy { it.key }.toMutableMap()
+        val retained = groups.mapNotNull { current ->
+            val next = byKey.remove(current.key) ?: return@mapNotNull null
+            val editionKeys = current.editions.map { it.key }.toSet()
+            // Keep the displayed edition (and its import/reading controls) in place.
+            current.copy(editions = current.editions + next.editions.filterNot { it.key in editionKeys })
         }
-    }.awaitAll()
-    val editions = replies.flatMap { it.second.orEmpty() }
-    CatalogSearchResult(
-        groups = groupCatalogEditions(editions, term),
-        failedSources = replies.filter { it.second == null }.map { it.first }.toSet()
-    )
+        return CatalogSearchSession(query, updated, retained + byKey.values)
+    }
+
+    fun retry(provider: CatalogProvider): CatalogSearchSession =
+        if (replies[provider] != CatalogSourceReply.Failed) this
+        else CatalogSearchSession(query, replies + (provider to CatalogSourceReply.Searching), groups)
 }
 
 private val spaces = Regex("\\s+")
@@ -124,12 +155,17 @@ private val catalogHttp = OkHttpClient.Builder()
     .callTimeout(5, TimeUnit.SECONDS)
     .build()
 
+private val archiveSearchHttp = catalogHttp.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
+
 // Endpoints and detail routes are constructed/allowlisted below. No cookies, tokens, or arbitrary feeds.
 private suspend fun fetchPublicCatalog(url: HttpUrl): String = suspendCancellableCoroutine { continuation ->
     val request = Request.Builder().url(url)
         .header("User-Agent", "OrynReader/1.0 (Android; https://github.com/ja3kies/Oryn)")
         .build()
-    val call = catalogHttp.newCall(request)
+    val client = if (url.host == INTERNET_ARCHIVE_HOST && url.encodedPath == "/advancedsearch.php") {
+        archiveSearchHttp
+    } else catalogHttp
+    val call = client.newCall(request)
     continuation.invokeOnCancellation { call.cancel() }
     call.enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) {
@@ -164,7 +200,7 @@ private val downloadCounters = Regex("\\d[\\d,]* downloads?", RegexOption.IGNORE
 
 private fun elementText(text: String?): String = text?.trim()?.take(300).orEmpty()
 
-private fun languageCode(value: String): String? {
+internal fun languageCode(value: String): String? {
     val tag = value.trim().lowercase(Locale.ROOT).substringBefore('-')
     return when (tag) {
         "fre", "fra" -> "fr"
@@ -184,13 +220,17 @@ private fun publicLink(base: HttpUrl, href: String, hosts: Set<String>): HttpUrl
             it.username.isEmpty() && it.password.isEmpty() && it.query == null && it.fragment == null
     }
 
-private suspend fun <T, R> limitedDetails(items: List<T>, fetch: suspend (T) -> R?): List<R?> = supervisorScope {
+internal suspend fun <T, R> limitedDetails(
+    items: List<T>,
+    timeoutMillis: Long = 3_500,
+    fetch: suspend (T) -> R?
+): List<R?> = supervisorScope {
     val slots = Semaphore(3)
     items.map { item ->
         async {
             slots.withPermit {
                 try {
-                    withTimeoutOrNull(3_500) { fetch(item) }
+                    withTimeoutOrNull(timeoutMillis) { fetch(item) }
                 } catch (_: IOException) {
                     null
                 }

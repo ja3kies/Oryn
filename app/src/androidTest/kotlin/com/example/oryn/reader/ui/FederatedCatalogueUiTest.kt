@@ -5,22 +5,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import com.example.oryn.reader.WebImportPhase
 import com.example.oryn.reader.data.local.entity.BookEntity
 import com.example.oryn.reader.data.remote.CatalogEdition
 import com.example.oryn.reader.data.remote.CatalogProvider
-import com.example.oryn.reader.data.remote.CatalogSearchResult
+import com.example.oryn.reader.data.remote.CatalogSourceReply
 import com.example.oryn.reader.data.remote.CatalogWork
 import com.example.oryn.reader.data.remote.catalogueImportName
 import com.example.oryn.reader.i18n.tr
-import com.example.oryn.reader.i18n.trf
 import com.example.oryn.reader.ui.screen.CatalogWorkCard
 import com.example.oryn.reader.ui.screen.FederatedCatalogueScreen
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -36,26 +40,59 @@ class FederatedCatalogueUiTest {
             "en", null, null, null, openLibraryUrl)
     ))
 
-    @Test fun searchOnlySendsSubmittedQueryAndShowsPartialResults() {
-        var calls = 0
-        var sent = ""
+    @Test fun searchShowsFastResultsAndRetriesOnlyTheFailedSource() {
+        val calls = mutableListOf<Pair<CatalogProvider, String>>()
+        val slow = CompletableDeferred<CatalogSourceReply>()
+        val retry = CompletableDeferred<CatalogSourceReply>()
         ui.setContent { MaterialTheme {
-            FederatedCatalogueScreen(Modifier, header = {}, onSite = {}, onReadBook = {}, searchCatalogues = { query, _ ->
-                calls++
-                sent = query
-                CatalogSearchResult(listOf(alice), setOf(CatalogProvider.STANDARD_EBOOKS))
+            FederatedCatalogueScreen(Modifier, header = {}, onSite = {}, onReadBook = {}, searchSource = { source, query, _ ->
+                calls += source to query
+                when (source) {
+                    CatalogProvider.GUTENBERG -> CatalogSourceReply.Found(listOf(alice.editions.first()))
+                    CatalogProvider.OPEN_LIBRARY -> slow.await()
+                    CatalogProvider.STANDARD_EBOOKS -> if (calls.count { it.first == source } == 1) CatalogSourceReply.Failed
+                        else retry.await()
+                    CatalogProvider.WIKISOURCE, CatalogProvider.INTERNET_ARCHIVE ->
+                        CatalogSourceReply.Found(emptyList())
+                }
             })
         } }
         val field = ui.onNodeWithTag("oryn-catalog-query")
+        val list = ui.onNodeWithTag("oryn-catalog-list")
         field.performTextInput("Alice")
-        ui.runOnIdle { assertEquals(0, calls) }
+        ui.runOnIdle { assertEquals(0, calls.size) }
         field.performImeAction()
+        list.performScrollToNode(hasText(alice.title))
         ui.onNodeWithText(alice.title).assertExists()
-        ui.onNodeWithText(trf("Sources indisponibles : %s", CatalogProvider.STANDARD_EBOOKS.displayName)).assertExists()
+        ui.runOnIdle { assertEquals(CatalogProvider.entries.size, calls.size) }
+
+        list.performScrollToNode(hasTestTag("oryn-catalog-sources"))
+        ui.onNodeWithTag("oryn-catalog-sources").performClick()
+        ui.onNodeWithText(tr("Recherche en cours")).assertExists()
+        list.performScrollToNode(hasTestTag("oryn-catalog-retry-STANDARD_EBOOKS"))
+        ui.onNodeWithTag("oryn-catalog-retry-STANDARD_EBOOKS").performScrollTo().performClick()
         ui.runOnIdle {
-            assertEquals(1, calls)
-            assertEquals("Alice", sent)
+            assertEquals(CatalogProvider.entries.size + 1, calls.size)
+            assertEquals(CatalogProvider.STANDARD_EBOOKS to "Alice", calls.last())
+            slow.complete(CatalogSourceReply.Found(alice.editions.drop(1)))
         }
+        list.performScrollToNode(hasText(alice.title))
+        ui.onNodeWithTag("oryn-catalog-download-pg-11").assertExists()
+        ui.onNodeWithText(tr("Voir l’autre édition")).assertExists()
+        ui.runOnIdle { retry.complete(CatalogSourceReply.Found(emptyList())) }
+    }
+
+    @Test fun arrivingDownloadDoesNotReplaceTheExistingBookPage() {
+        val work = mutableStateOf(alice.copy(editions = alice.editions.reversed().take(1)))
+        ui.setContent { MaterialTheme {
+            CatalogWorkCard(work.value, emptyMap(), emptyMap(), onDownload = { _, _ -> },
+                onSite = {}, onReadBook = {})
+        } }
+        ui.onNodeWithTag("oryn-catalog-site-ol-alice").assertExists()
+        ui.onNodeWithTag("oryn-catalog-download-pg-11").assertDoesNotExist()
+        ui.runOnIdle { work.value = alice.copy(editions = alice.editions.reversed()) }
+        ui.onNodeWithTag("oryn-catalog-site-ol-alice").assertExists()
+        ui.onNodeWithTag("oryn-catalog-download-pg-11").assertExists()
     }
 
     @Test fun editionsKeepSourceSpecificActionsAndReadUsesSavedBook() {
@@ -69,7 +106,7 @@ class FederatedCatalogueUiTest {
                 onDownload = { url, _ -> downloaded = url }, onSite = { site = it.url },
                 onReadBook = { read = it })
         } }
-        ui.onNodeWithText(trf("Voir les %s éditions", 2)).performClick()
+        ui.onNodeWithText(tr("Voir l’autre édition")).performClick()
         ui.onNodeWithTag("oryn-catalog-site-ol-alice").performClick()
         ui.onNodeWithTag("oryn-catalog-download-pg-11").performClick()
         ui.runOnIdle {
