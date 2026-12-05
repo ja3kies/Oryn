@@ -30,7 +30,8 @@ internal enum class CatalogProvider(val displayName: String) {
     GUTENBERG("Project Gutenberg"),
     STANDARD_EBOOKS("Standard Ebooks"),
     OPEN_LIBRARY("Open Library"),
-    WIKISOURCE("Wikisource")
+    WIKISOURCE("Wikisource"),
+    INTERNET_ARCHIVE("Internet Archive")
 }
 
 internal data class CatalogEdition(
@@ -57,7 +58,8 @@ internal object FederatedCatalog {
         CatalogProvider.GUTENBERG to { query, lang -> gutenbergEditions(query, lang, ::fetchPublicCatalog) },
         CatalogProvider.STANDARD_EBOOKS to { query, lang -> standardEditions(query, lang, ::fetchPublicCatalog) },
         CatalogProvider.OPEN_LIBRARY to { query, lang -> openLibraryEditions(query, lang, ::fetchPublicCatalog) },
-        CatalogProvider.WIKISOURCE to { query, lang -> wikisourceEditions(query, lang, ::fetchPublicCatalog) }
+        CatalogProvider.WIKISOURCE to { query, lang -> wikisourceEditions(query, lang, ::fetchPublicCatalog) },
+        CatalogProvider.INTERNET_ARCHIVE to { query, lang -> internetArchiveEditions(query, lang, ::fetchPublicCatalog) }
     )
 
     suspend fun search(query: String, language: String? = null): CatalogSearchResult =
@@ -124,12 +126,17 @@ private val catalogHttp = OkHttpClient.Builder()
     .callTimeout(5, TimeUnit.SECONDS)
     .build()
 
+private val archiveSearchHttp = catalogHttp.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
+
 // Endpoints and detail routes are constructed/allowlisted below. No cookies, tokens, or arbitrary feeds.
 private suspend fun fetchPublicCatalog(url: HttpUrl): String = suspendCancellableCoroutine { continuation ->
     val request = Request.Builder().url(url)
         .header("User-Agent", "OrynReader/1.0 (Android; https://github.com/ja3kies/Oryn)")
         .build()
-    val call = catalogHttp.newCall(request)
+    val client = if (url.host == INTERNET_ARCHIVE_HOST && url.encodedPath == "/advancedsearch.php") {
+        archiveSearchHttp
+    } else catalogHttp
+    val call = client.newCall(request)
     continuation.invokeOnCancellation { call.cancel() }
     call.enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) {
@@ -164,7 +171,7 @@ private val downloadCounters = Regex("\\d[\\d,]* downloads?", RegexOption.IGNORE
 
 private fun elementText(text: String?): String = text?.trim()?.take(300).orEmpty()
 
-private fun languageCode(value: String): String? {
+internal fun languageCode(value: String): String? {
     val tag = value.trim().lowercase(Locale.ROOT).substringBefore('-')
     return when (tag) {
         "fre", "fra" -> "fr"
@@ -184,13 +191,17 @@ private fun publicLink(base: HttpUrl, href: String, hosts: Set<String>): HttpUrl
             it.username.isEmpty() && it.password.isEmpty() && it.query == null && it.fragment == null
     }
 
-private suspend fun <T, R> limitedDetails(items: List<T>, fetch: suspend (T) -> R?): List<R?> = supervisorScope {
+internal suspend fun <T, R> limitedDetails(
+    items: List<T>,
+    timeoutMillis: Long = 3_500,
+    fetch: suspend (T) -> R?
+): List<R?> = supervisorScope {
     val slots = Semaphore(3)
     items.map { item ->
         async {
             slots.withPermit {
                 try {
-                    withTimeoutOrNull(3_500) { fetch(item) }
+                    withTimeoutOrNull(timeoutMillis) { fetch(item) }
                 } catch (_: IOException) {
                     null
                 }
