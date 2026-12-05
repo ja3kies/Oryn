@@ -40,6 +40,43 @@ def capture(name):
     (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
 
+def capture_discover_themes():
+    """Capture both Discover surfaces on the same emulator and restore its theme."""
+    night_setting = adb("shell", "cmd", "uimode", "night").decode().strip().split()[-1]
+    if night_setting not in {"yes", "no", "auto", "custom"}:
+        raise RuntimeError(f"Unknown emulator theme mode: {night_setting}")
+    try:
+        for mode, name, config in (("no", "light", "notnight"), ("yes", "dark", "night")):
+            adb("shell", "cmd", "uimode", "night", mode)
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline:
+                config_line = adb("shell", "am", "get-config").decode().splitlines()[0]
+                if config in re.split(r"[-\s]", config_line):
+                    break
+                time.sleep(0.25)
+            else:
+                raise RuntimeError(f"Emulator did not switch to {name} mode")
+            tap("Catalogues", "Catalogs")
+            wait_for("À découvrir", "Featured reads")
+            cover_row = wait_for("Le Tour du monde en quatre-vingts jours")
+            capture(f"05-catalog-{name}")
+            if name == "light":
+                width = int(re.findall(r"(\d+)x\d+", adb("shell", "wm", "size").decode())[-1])
+                _, y1, _, y2 = map(int, re.findall(r"\d+", cover_row.attrib["bounds"]))
+                y = str((y1 + y2) // 2)
+                adb("shell", "input", "swipe", str(round(width * .70)), y, str(round(width * .16)), y, "350")
+                wait_for("2 / 3")
+                wait_for("Alice’s Adventures in Wonderland")
+                capture("05-catalog-second-light")
+                tap("Livre précédent", "Previous book")
+                wait_for("1 / 3")
+            tap("Rechercher un classique", "Search for a classic")
+            wait_for("Titre ou auteur…", "Title or author…")
+            capture(f"05-explore-{name}")
+    finally:
+        adb("shell", "cmd", "uimode", "night", night_setting)
+
+
 adb("shell", "am", "start", "-W", "-n", ACTIVITY)
 wait_for("Passer", "Skip")
 capture("01-onboarding")
@@ -54,7 +91,7 @@ wait_for("Bibliothèque", "Library")
 capture("04-library")
 tap("Découvrir", "Discover")
 wait_for("Découvrir", "Discover")
-capture("05-discover")
+capture_discover_themes()
 
 # Use Android's real document picker and a uniquely numbered local text.
 # The same visible passage after a cold start checks restoration independently of Room.
