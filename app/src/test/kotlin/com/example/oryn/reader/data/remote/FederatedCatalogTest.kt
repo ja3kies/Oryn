@@ -92,6 +92,42 @@ class FederatedCatalogTest {
         assertEquals("https://openlibrary.org/works/OL66554W", result.detailUrl)
     }
 
+    @Test fun wikisourceOffersOnlyAWholeBookWithAnOfficialExportAnchor() = runTest {
+        val title = "Le Tour du monde en quatre-vingts jours"
+        val detail = "https://fr.wikisource.org/wiki/Le_Tour_du_monde_en_quatre-vingts_jours"
+        val search = """{"query":{"search":[{"ns":0,"pageid":3428,"title":"$title"},
+            {"ns":0,"pageid":4063,"title":"$title/Chapitre 7"},{"ns":102,"pageid":51,"title":"Jules Verne"}]}}"""
+        val html = """<html><head><link rel="canonical" href="$detail"></head><body>
+            <div id="ws-data"><span class="ws-type">book</span><span class="ws-title">$title</span>
+            <span class="ws-author">Jules Verne</span><span class="ws-year">1873</span></div>
+            <a href="https://ws-export.wmcloud.org/?format=epub&amp;lang=fr&amp;page=Le_Tour_du_monde_en_quatre-vingts_jours">EPUB</a>
+            </body></html>"""
+        val requests = mutableListOf<String>()
+        val editions = wikisourceEditions(title, "fr") { url ->
+            requests += url.toString()
+            if (url.encodedPath == "/w/api.php") {
+                assertEquals("0", url.queryParameter("srnamespace"))
+                assertEquals("intitle:\"$title\"", url.queryParameter("srsearch"))
+                search
+            } else {
+                assertEquals(detail, url.toString())
+                html
+            }
+        }
+        val book = editions.single()
+        assertEquals(2, requests.size) // No chapter request and no binary transfer while searching.
+        assertEquals(CatalogProvider.WIKISOURCE, book.provider)
+        assertEquals("Jules Verne", book.author)
+        assertEquals("1873", book.editionLabel)
+        assertEquals("https://ws-export.wmcloud.org/?format=epub-3&lang=fr&page=Le_Tour_du_monde_en_quatre-vingts_jours", book.downloadUrl)
+        val sameBookWithInvalidAnchor = wikisourceEditions(title, null) { url ->
+            if (url.encodedPath == "/w/api.php") search
+            else html.replace("page=Le_Tour_du_monde_en_quatre-vingts_jours", "page=Un_autre_livre")
+        }.single()
+        assertNull(sameBookWithInvalidAnchor.downloadUrl)
+        assertTrue(wikisourceEditions(title, "en") { throw AssertionError("French source should be skipped") }.isEmpty())
+    }
+
     @Test fun parallelSearchPreservesResultsWhenOtherSourcesFail() = runTest {
         val edition = CatalogEdition("gutenberg:1", CatalogProvider.GUTENBERG, "Test", "Jane Austen", "en",
             "#1", null, null, "https://www.gutenberg.org/ebooks/1")

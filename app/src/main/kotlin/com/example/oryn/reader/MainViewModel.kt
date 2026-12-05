@@ -474,7 +474,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 libraryMutations.stageThenMutate(
                     stage = {
                         GutendexClient.downloadFromWeb(url, incoming, headers,
-                            allowedHosts = catalogueDownloadHosts.takeIf { expectedFormat != null })
+                            allowedHosts = catalogueDownloadHosts(url).takeIf { expectedFormat != null })
                     },
                     publish = publish@{
                         _webImportPhases.update { it + (url to WebImportPhase.IMPORTING) }

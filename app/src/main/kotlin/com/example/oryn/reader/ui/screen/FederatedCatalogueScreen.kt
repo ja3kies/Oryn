@@ -241,7 +241,7 @@ private fun CatalogEditionRow(
         phase?.inProgress == true -> SearchStatus(
             tr(if (phase == WebImportPhase.IMPORTING) "Vérification et ajout à la bibliothèque…" else "Téléchargement du livre…")
         )
-        url != null && format != null -> {
+        url != null && format != null && catalogueImportName(url, format) != null -> {
             if (phase == WebImportPhase.FAILED) SearchStatus(tr("Échec du téléchargement. Tu peux réessayer."))
             Button(onClick = { onDownload(url, format) },
                 modifier = Modifier.heightIn(min = 48.dp).testTag("oryn-catalog-download-${edition.key}")) {

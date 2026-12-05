@@ -12,6 +12,7 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -28,7 +29,8 @@ import kotlin.coroutines.resumeWithException
 internal enum class CatalogProvider(val displayName: String) {
     GUTENBERG("Project Gutenberg"),
     STANDARD_EBOOKS("Standard Ebooks"),
-    OPEN_LIBRARY("Open Library")
+    OPEN_LIBRARY("Open Library"),
+    WIKISOURCE("Wikisource")
 }
 
 internal data class CatalogEdition(
@@ -54,7 +56,8 @@ internal object FederatedCatalog {
     private val sources: Map<CatalogProvider, CatalogSearch> = linkedMapOf(
         CatalogProvider.GUTENBERG to { query, lang -> gutenbergEditions(query, lang, ::fetchPublicCatalog) },
         CatalogProvider.STANDARD_EBOOKS to { query, lang -> standardEditions(query, lang, ::fetchPublicCatalog) },
-        CatalogProvider.OPEN_LIBRARY to { query, lang -> openLibraryEditions(query, lang, ::fetchPublicCatalog) }
+        CatalogProvider.OPEN_LIBRARY to { query, lang -> openLibraryEditions(query, lang, ::fetchPublicCatalog) },
+        CatalogProvider.WIKISOURCE to { query, lang -> wikisourceEditions(query, lang, ::fetchPublicCatalog) }
     )
 
     suspend fun search(query: String, language: String? = null): CatalogSearchResult =
@@ -123,7 +126,8 @@ private val catalogHttp = OkHttpClient.Builder()
 
 // Endpoints and detail routes are constructed/allowlisted below. No cookies, tokens, or arbitrary feeds.
 private suspend fun fetchPublicCatalog(url: HttpUrl): String = suspendCancellableCoroutine { continuation ->
-    val request = Request.Builder().url(url).header("User-Agent", "OrynReader/1.0 (Android; public catalogue)")
+    val request = Request.Builder().url(url)
+        .header("User-Agent", "OrynReader/1.0 (Android; https://github.com/ja3kies/Oryn)")
         .build()
     val call = catalogHttp.newCall(request)
     continuation.invokeOnCancellation { call.cancel() }
@@ -303,4 +307,71 @@ internal suspend fun openLibraryEditions(query: String, language: String?, fetch
         CatalogEdition("open:$id", CatalogProvider.OPEN_LIBRARY, title, author,
             languages.singleOrNull(), null, null, null, openBase.newBuilder().encodedPath("/works/$id").build().toString())
     }
+}
+
+private val wikiFr = "https://fr.wikisource.org".toHttpUrl()
+private val exportFr = "https://ws-export.wmcloud.org/".toHttpUrl()
+
+private data class WikiHit(val pageId: Long, val pageTitle: String) {
+    val pageName: String get() = pageTitle.replace(' ', '_')
+    val detail: HttpUrl get() = wikiFr.newBuilder().addPathSegment("wiki").addPathSegment(pageName).build()
+}
+
+/** French Wikisource titles. Export is requested only when the user chooses the edition. */
+internal suspend fun wikisourceEditions(query: String, language: String?, fetch: CatalogFetch): List<CatalogEdition> {
+    if (language != null && language != "fr") return emptyList()
+    val searchText = query.map {
+        if (it == '"' || it == '\\' || it.isISOControl()) ' ' else it
+    }.joinToString("").trim()
+    if (searchText.isBlank()) return emptyList()
+    val endpoint = wikiFr.newBuilder().encodedPath("/w/api.php")
+        .addQueryParameter("action", "query").addQueryParameter("list", "search")
+        .addQueryParameter("srnamespace", "0").addQueryParameter("srlimit", "18")
+        .addQueryParameter("srprop", "").addQueryParameter("format", "json").addQueryParameter("formatversion", "2")
+        .addQueryParameter("srsearch", "intitle:\"$searchText\"").build()
+    val results = JSONObject(fetch(endpoint)).getJSONObject("query").getJSONArray("search")
+    val hits = (0 until minOf(results.length(), 18)).mapNotNull { index ->
+        val item = results.optJSONObject(index) ?: return@mapNotNull null
+        val title = item.optString("title").trim()
+        val pageId = item.optLong("pageid")
+        if (pageId <= 0 || item.optInt("ns", -1) != 0 || title.isBlank() || title.length > 255 ||
+            '/' in title || ':' in title || title.any { it.isISOControl() }) return@mapNotNull null
+        WikiHit(pageId, title)
+    }.distinctBy { it.pageId }.take(6)
+    val inspected = limitedDetails(hits) { hit -> listOfNotNull(wikiEdition(hit, fetch(hit.detail))) }
+    if (hits.isNotEmpty() && inspected.all { it == null }) throw IOException("Wikisource book pages unavailable")
+    return inspected.filterNotNull().flatten()
+}
+
+private fun wikiEdition(hit: WikiHit, html: String): CatalogEdition? {
+    val document = Jsoup.parse(html)
+    val canonical = document.selectFirst("head link[rel=canonical]")?.attr("href")?.toHttpUrlOrNull()
+    if (canonical != hit.detail) return null
+    val metadata = document.selectFirst("#ws-data")
+    val exportTitle = elementText(metadata?.selectFirst(".ws-title")?.text())
+    val bookHeader = metadata?.selectFirst(".ws-type")?.text()?.trim() == "book" && exportTitle.isNotBlank()
+    if (!bookHeader && document.selectFirst("[itemtype$=/Book]") == null) return null
+
+    val anchor = document.select("a[href]").firstOrNull { element ->
+        val url = element.attr("href").toHttpUrlOrNull() ?: return@firstOrNull false
+        url.isHttps && url.host == exportFr.host && url.port == 443 && url.encodedPath == "/" &&
+            url.username.isEmpty() && url.password.isEmpty() && url.fragment == null && url.querySize == 3 &&
+            url.queryParameter("lang") == "fr" && url.queryParameter("page")?.replace(' ', '_') == hit.pageName &&
+            url.queryParameter("format") in setOf("epub", "epub-3")
+    }
+    val direct = if (bookHeader && anchor != null) {
+        exportFr.newBuilder().addQueryParameter("format", "epub-3")
+            .addQueryParameter("lang", "fr").addQueryParameter("page", hit.pageName).build().toString()
+    } else null
+    return CatalogEdition(
+        key = "wikisource:fr:${hit.pageId}",
+        provider = CatalogProvider.WIKISOURCE,
+        title = exportTitle.ifBlank { hit.pageTitle },
+        author = elementText(metadata?.selectFirst(".ws-author")?.text()),
+        language = "fr",
+        editionLabel = metadata?.selectFirst(".ws-year")?.text()?.takeIf { it.matches(Regex("[0-9]{4}")) },
+        format = "EPUB".takeIf { direct != null },
+        downloadUrl = direct,
+        detailUrl = hit.detail.toString()
+    )
 }

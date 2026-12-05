@@ -19,18 +19,16 @@ class PublicWebBookPageTest {
     }
 
     @Test
-    fun standardEbooksUsesCompatibleEditionAndNotOtherFormatsOrEditions() {
-        val title = "lewis-carroll/alices-adventures-in-wonderland/john-tenniel"
-        val prefix = "/ebooks/$title/downloads/${title.replace('/', '_')}"
-        val page = PublicWebBookPage.fromUrl("https://standardebooks.org/ebooks/$title")!!
-        assertEquals(
-            "https://standardebooks.org$prefix.epub",
-            page.resolveFile(listOf("${prefix}_advanced.epub", "$prefix.kepub.epub", "$prefix.epub"))?.url
-        )
-        assertNull(page.resolveFile(listOf(
-            "${prefix}_advanced.epub", "$prefix.kepub.epub",
-            "/ebooks/lewis-carroll/alices-adventures-in-wonderland/downloads/lewis-carroll_alices-adventures-in-wonderland.epub"
-        )))
+    fun wikisourceUsesSameBookPublicExportAndOfficialProvider() {
+        val title = "Le_Tour_du_monde_en_quatre-vingts_jours"
+        val prefix = "https://ws-export.wmcloud.org/?"
+        val page = PublicWebBookPage.fromUrl("https://fr.wikisource.org/wiki/$title")!!
+        assertNotNull(page.resolveFile(listOf(prefix + "format=epub&lang=fr&page=$title")))
+        assertEquals(prefix + "format=epub-3&lang=fr&page=$title",
+            page.resolveFile(listOf(prefix + "format=epub&lang=fr&page=$title"))?.url)
+        assertNull(page.resolveFile(listOf(prefix + "format=epub&lang=fr&page=Autre")))
+        assertNull(page.resolveFile(listOf(prefix + "format=pdf&lang=fr&page=$title")))
+        assertNull(page.resolveFile(listOf(prefix + "format=epub&lang=fr&page=$title&token=x")))
     }
 
     @Test
@@ -40,7 +38,10 @@ class PublicWebBookPageTest {
             "https://www.gutenberg.org/ebooks/search/?query=verne",
             "https://www.gutenberg.org/cache/epub/46541/pg46541-images.html",
             "https://www.gutenberg.org/ebooks/46541.epub3.images",
+            "https://fr.wikisource.org/wiki/Auteur:Jules_Verne",
+            "https://fr.wikisource.org/wiki/Le_Tour_du_monde_en_quatre-vingts_jours/Chapitre_I",
             "https://standardebooks.org/ebooks",
+            "https://standardebooks.org/ebooks/lewis-carroll/alices-adventures-in-wonderland",
             "https://standardebooks.org/ebooks/lewis-carroll/downloads",
             "https://standardebooks.org/ebooks/lewis-carroll/alices-adventures-in-wonderland/text/chapter-1"
         ).forEach { assertNull(it, PublicWebBookPage.fromUrl(it)) }

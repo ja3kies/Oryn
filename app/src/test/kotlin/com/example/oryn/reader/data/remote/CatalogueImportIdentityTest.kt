@@ -23,6 +23,20 @@ class CatalogueImportIdentityTest {
         assertNull(catalogueImportName("https://standardebooks.org/ebooks/a/b/downloads/a_b.epub", "EPUB"))
     }
 
+    @Test fun wikisourceHasStableIdentityAcrossQueryOrderAndEncoding() {
+        val export = "https://ws-export.wmcloud.org/"
+        val primary = export + "?format=epub-3&lang=fr&page=Les_Mis%C3%A9rables"
+        val same = export + "?page=Les+Mis%C3%A9rables&lang=fr&format=epub-3"
+        val distinct = export + "?format=epub-3&lang=en&page=Les_Mis%C3%A9rables"
+        val name = catalogueImportName(primary, "EPUB")
+        assertTrue(name.orEmpty().matches(Regex("catalogue-[a-f0-9]{64}\\.epub")))
+        assertEquals(name, catalogueImportName(same, "epub"))
+        assertNotEquals(name, catalogueImportName(distinct, "EPUB"))
+        assertEquals(setOf("ws-export.wmcloud.org"), catalogueDownloadHosts(primary))
+        assertNull(catalogueImportName(export + "?format=epub-3&lang=fr&page=Auteur:Victor_Hugo", "EPUB"))
+        assertNull(catalogueImportName(primary + "&download=extra", "EPUB"))
+    }
+
     @Test fun refusesUnverifiedHostTransportAndFormat() {
         assertNull(catalogueImportName("https://example.org/book.epub", "EPUB"))
         assertNull(catalogueImportName("https://www.gutenberg.org@invalid.com/book.epub", "EPUB"))

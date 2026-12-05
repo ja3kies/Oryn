@@ -91,6 +91,16 @@ private const val FIND_EPUB_ANCHORS = """
     ), 0, 80).map(a => a.getAttribute('href')).filter(a => a && a.length <= 1024);
 """
 
+private const val FIND_WIKISOURCE_EPUB = """
+    (() => {
+        const type = document.querySelector('#ws-data .ws-type');
+        const link = document.querySelector('#wikisource-download-epub a');
+        if (type?.textContent.trim().toLowerCase() !== 'book' || !link) return [];
+        const href = link.getAttribute('href');
+        return href && href.length <= 1024 ? [href] : [];
+    })();
+"""
+
 private fun sameDocument(first: String?, second: String?) =
     first?.substringBefore('#') == second?.substringBefore('#')
 
@@ -317,7 +327,7 @@ fun WebLibraryDialog(
                                     canGoBack = view.canGoBack()
                                     val page = PublicWebBookPage.fromUrl(url) ?: return
                                     val generation = documentGeneration
-                                    view.evaluateJavascript(FIND_EPUB_ANCHORS) { response ->
+                                    view.evaluateJavascript(if (page.isWikisource) FIND_WIKISOURCE_EPUB else FIND_EPUB_ANCHORS) { response ->
                                         if (errorMessage != null || generation != documentGeneration ||
                                             webView !== view || !sameDocument(view.url, url) ||
                                             !sameDocument(currentUrl, url)) return@evaluateJavascript
