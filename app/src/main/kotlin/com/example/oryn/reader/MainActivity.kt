@@ -173,7 +173,8 @@ class MainActivity : ComponentActivity() {
                                         // Legacy catalogue routes now resolve to the verified Discover hub.
                                         // The old Anna HTML-scraping/download view is not exposed as a working catalogue.
                                         "online_search", "discover", "explore" -> ExploreScreen(
-                                            onImportClick = { importLauncher.launch(importMimeTypes) }
+                                            onImportClick = { importLauncher.launch(importMimeTypes) },
+                                            onReadBook = { selectedBookId = it }
                                         )
                                         "bookmarks" -> {
                                             BookmarksScreen(
