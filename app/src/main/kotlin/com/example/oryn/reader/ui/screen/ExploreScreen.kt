@@ -248,6 +248,9 @@ fun ExploreScreen(
         }
 
         if (tab == 0) {
+            item(key = "catalog-featured") {
+                CatalogFeaturedShelf { openSource = it }
+            }
             item {
                 CatalogSourceGroup(tr("Récents · accès ouvert et licences libres"), recentSources) { openSource = it }
             }

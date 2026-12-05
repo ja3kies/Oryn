@@ -57,7 +57,8 @@ def capture_discover_themes():
             else:
                 raise RuntimeError(f"Emulator did not switch to {name} mode")
             tap("Catalogues", "Catalogs")
-            wait_for("Récents · accès ouvert et licences libres", "Recent · open access and free licenses")
+            wait_for("À découvrir", "Featured reads")
+            wait_for("Le Tour du monde en quatre-vingts jours")
             capture(f"05-catalog-{name}")
             tap("Rechercher un classique", "Search for a classic")
             wait_for("Titre ou auteur…", "Title or author…")
