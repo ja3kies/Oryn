@@ -10,6 +10,9 @@ import com.example.oryn.reader.ui.components.solidSurface
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -28,22 +32,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Clear
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.TravelExplore
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,16 +63,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.oryn.reader.data.remote.GutendexClient
@@ -84,7 +80,10 @@ import com.example.oryn.reader.data.remote.OnlineBook
 import com.example.oryn.reader.rememberMainViewModel
 import com.example.oryn.reader.ui.components.CoverCache
 import com.example.oryn.reader.ui.components.navBarClearance
+import com.example.oryn.reader.ui.theme.OrynShape
+import com.example.oryn.reader.ui.theme.OrynSpace
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -132,13 +131,12 @@ private val languages = listOf("fr" to "Français", "en" to "English", "es" to "
 
 private val gutenbergFile = Regex("gutenberg-(\\d+)\\.epub$")
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ExploreScreen(
     onImportClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val viewModel = rememberMainViewModel()
@@ -153,6 +151,8 @@ fun ExploreScreen(
     var hasMore by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var loadingMore by remember { mutableStateOf(false) }
+    var loadMoreError by remember { mutableStateOf(false) }
+    var pageRequest by remember { mutableStateOf<Job?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var openSource by remember { mutableStateOf<LibrarySource?>(null) }
@@ -167,11 +167,15 @@ fun ExploreScreen(
 
     // Recherche avec délai : on attend que l'utilisateur arrête de taper
     LaunchedEffect(query, language, retry, tab) {
+        pageRequest?.cancel()
+        pageRequest = null
+        loadingMore = false
+        loadMoreError = false
         if (tab != 1) return@LaunchedEffect
-        if (query.isNotBlank()) delay(450)
         loading = true
         error = null
         try {
+            if (query.isNotBlank()) delay(450)
             val result = GutendexClient.search(query, language.ifBlank { null }, 1)
             results = result.books
             page = 1
@@ -187,6 +191,31 @@ fun ExploreScreen(
         }
     }
 
+    fun loadNextPage() {
+        if (loadingMore) return
+        val requestedQuery = query
+        val requestedLanguage = language
+        fun isCurrentSearch() = tab == 1 && query == requestedQuery && language == requestedLanguage
+        loadingMore = true
+        loadMoreError = false
+        pageRequest = scope.launch {
+            try {
+                val next = GutendexClient.search(requestedQuery, requestedLanguage.ifBlank { null }, page + 1)
+                if (isCurrentSearch()) {
+                    results = (results + next.books).distinctBy { it.id }
+                    page += 1
+                    hasMore = next.hasMore
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (isCurrentSearch()) loadMoreError = true
+            } finally {
+                if (isCurrentSearch()) loadingMore = false
+            }
+        }
+    }
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -199,35 +228,29 @@ fun ExploreScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(top = 16.dp, bottom = 6.dp),
+                    .padding(top = OrynSpace.md, bottom = OrynSpace.xxs),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     tr("Découvrir"),
                     style = MaterialTheme.typography.headlineLarge,
                     color = colors.onBackground,
-                    modifier = Modifier.weight(1f).padding(start = 4.dp)
+                    modifier = Modifier.weight(1f).semantics { heading() }
                 )
                 GlassIconButton(OrynIcons.Plus, tr("Importer depuis l'appareil"), onClick = onImportClick)
             }
         }
 
-        // Sources externes, classiques et communauté restent distincts.
-        item {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassChip(tr("Catalogues"), tab == 0, { tab = 0 })
-                GlassChip(tr("Rechercher un classique"), tab == 1, { tab = 1 })
-                GlassChip(tr("Communauté"), tab == 2, { tab = 2 }, Modifier.semantics { selected = tab == 2; role = Role.Tab })
-            }
-        }
+        item { DiscoverTabs(selectedTab = tab, onTabSelected = { tab = it }) }
 
         if (tab == 2) {
             item { CommunityCatalogSection() }
         }
 
         if (tab == 0) {
-            item { SectionTitle(tr("Récents · accès ouvert et licences libres")) }
-            item { SourceRow(recentSources) { openSource = it } }
+            item {
+                CatalogSourceGroup(tr("Récents · accès ouvert et licences libres"), recentSources) { openSource = it }
+            }
             item {
                 Text(
                     tr("Les romans récents du commerce sont protégés (DRM) : ils ne peuvent pas être ajoutés à l'app."),
@@ -235,45 +258,41 @@ fun ExploreScreen(
                     color = inkSecondary()
                 )
             }
-            item { SectionTitle(tr("Classiques · domaine public")) }
-            item { SourceRow(classicSources) { openSource = it } }
-            item { SectionTitle(tr("Index externes · droits à vérifier")) }
             item {
-                SourceRow(externalIndexes) { openSource = it }
+                CatalogSourceGroup(tr("Classiques · domaine public"), classicSources) { openSource = it }
+            }
+            item {
+                CatalogSourceGroup(tr("Index externes · droits à vérifier"), externalIndexes) { openSource = it }
             }
         }
 
         if (tab == 1) {
-            // Carte de recherche
             item {
                 Surface(
-                    modifier = Modifier.fillMaxWidth().solidSurface(RoundedCornerShape(26.dp)),
-                    shape = RoundedCornerShape(26.dp),
-                    color = Color.Transparent
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(OrynShape.card),
+                    color = colors.surface
                 ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(OrynIcons.Compass, null, tint = colors.primary, modifier = Modifier.size(18.dp))
-                            Column {
-                                Text(
-                                    tr("Classiques libres de droits"),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    tr("Project Gutenberg · domaine public"),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = inkSecondary()
-                                )
-                            }
+                    Column(Modifier.padding(OrynSpace.md), verticalArrangement = Arrangement.spacedBy(OrynSpace.sm)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(OrynSpace.xxs)) {
+                            Text(
+                                tr("Classiques libres de droits"),
+                                style = MaterialTheme.typography.titleLarge,
+                                modifier = Modifier.semantics { heading() }
+                            )
+                            Text(
+                                tr("Project Gutenberg · domaine public"),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = inkSecondary()
+                            )
                         }
                         OutlinedTextField(
                             value = query,
                             onValueChange = { query = it },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            placeholder = { Text(tr("Titre ou auteur…")) },
+                            shape = RoundedCornerShape(OrynShape.control),
+                            label = { Text(tr("Titre ou auteur…")) },
                             leadingIcon = { Icon(OrynIcons.Search, null) },
                             trailingIcon = {
                                 if (query.isNotEmpty()) {
@@ -282,15 +301,28 @@ fun ExploreScreen(
                                     }
                                 }
                             },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = colors.onSurface,
+                                focusedLabelColor = colors.onSurface
+                            ),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() })
                         )
-                        Row(
-                            Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            languages.forEach { (code, label) ->
-                                GlassChip(label, language == code, { language = code })
+                        Column(verticalArrangement = Arrangement.spacedBy(OrynSpace.xxs)) {
+                            Text(tr("Langue"), style = MaterialTheme.typography.labelLarge)
+                            FlowRow(
+                                modifier = Modifier.selectableGroup(),
+                                horizontalArrangement = Arrangement.spacedBy(OrynSpace.xs),
+                                verticalArrangement = Arrangement.spacedBy(OrynSpace.xxs)
+                            ) {
+                                languages.forEach { (code, label) ->
+                                    FilterChip(
+                                        selected = language == code,
+                                        onClick = { language = code },
+                                        label = { Text(tr(label)) },
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -303,21 +335,32 @@ fun ExploreScreen(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = colors.onBackground,
-                    modifier = Modifier.padding(top = 4.dp)
+                    modifier = Modifier.padding(top = OrynSpace.xs).semantics { heading() }
                 )
             }
 
             if (loading) {
-                items(4) { CatalogueSkeletonRow() }
+                item {
+                    Text(
+                        tr("Chargement…"),
+                        color = inkSecondary(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                }
+                items(3) { CatalogueSkeletonRow() }
             } else if (error != null) {
                 item {
                     Column(
-                        Modifier.fillMaxWidth().padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        Modifier.fillMaxWidth().padding(vertical = OrynSpace.xs),
+                        verticalArrangement = Arrangement.spacedBy(OrynSpace.xs)
                     ) {
-                        Text(error.orEmpty(), color = inkSecondary())
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            error.orEmpty(),
+                            color = colors.onSurface,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(OrynSpace.xs)) {
                             Button(onClick = { retry++ }) { Text(tr("Réessayer")) }
                             OutlinedButton(onClick = {
                                 openSource = LibrarySource(
@@ -330,11 +373,18 @@ fun ExploreScreen(
                 }
             } else if (results.isEmpty()) {
                 item {
-                    Text(
-                        tr("Aucun livre trouvé."),
-                        color = inkSecondary(),
-                        modifier = Modifier.padding(16.dp)
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(OrynSpace.xs)) {
+                        Text(
+                            tr("Aucun livre trouvé."),
+                            color = inkSecondary(),
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        )
+                        if (query.isNotBlank()) {
+                            OutlinedButton(onClick = { query = "" }) { Text(tr("Effacer la recherche")) }
+                        } else if (language.isNotEmpty()) {
+                            OutlinedButton(onClick = { language = "" }) { Text(tr("Afficher toutes les langues")) }
+                        }
+                    }
                 }
             } else {
                 items(results, key = { it.id }) { book ->
@@ -347,25 +397,26 @@ fun ExploreScreen(
                 }
                 if (hasMore) {
                     item {
-                        OutlinedButton(
-                            onClick = {
-                                scope.launch {
-                                    loadingMore = true
-                                    try {
-                                        val next = GutendexClient.search(query, language.ifBlank { null }, page + 1)
-                                        results = results + next.books.filter { n -> results.none { it.id == n.id } }
-                                        page += 1
-                                        hasMore = next.hasMore
-                                    } catch (_: Exception) {
-                                        error = tr("Impossible de charger la suite.")
-                                    } finally {
-                                        loadingMore = false
-                                    }
-                                }
-                            },
-                            enabled = !loadingMore,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (loadingMore) tr("Chargement…") else tr("Voir plus")) }
+                        Column(verticalArrangement = Arrangement.spacedBy(OrynSpace.xs)) {
+                            if (loadMoreError) {
+                                Text(
+                                    tr("Impossible de charger la suite."),
+                                    color = inkSecondary(),
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { loadNextPage() },
+                                enabled = !loadingMore,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(tr(when {
+                                    loadingMore -> "Chargement…"
+                                    loadMoreError -> "Réessayer"
+                                    else -> "Voir plus"
+                                }))
+                            }
+                        }
                     }
                 }
             }
@@ -377,60 +428,17 @@ fun ExploreScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.headlineSmall,
-        color = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier.padding(top = 8.dp)
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SourceRow(sources: List<LibrarySource>, onOpen: (LibrarySource) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+internal fun DiscoverTabs(selectedTab: Int, onTabSelected: (Int) -> Unit) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(OrynSpace.xs),
+        verticalArrangement = Arrangement.spacedBy(OrynSpace.xs)
     ) {
-        sources.forEach { source ->
-            Surface(
-                onClick = { onOpen(source) },
-                modifier = Modifier.width(188.dp).solidSurface(RoundedCornerShape(26.dp)),
-                shape = RoundedCornerShape(26.dp),
-                color = Color.Transparent,
-                tonalElevation = 0.dp
-            ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            source.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Icon(
-                            OrynIcons.External,
-                            contentDescription = null,
-                            tint = colors.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    Text(
-                        source.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = inkSecondary(),
-                        minLines = 3,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
+        GlassChip(tr("Catalogues"), selectedTab == 0, { onTabSelected(0) }, Modifier.testTag("oryn-discover-catalog"))
+        GlassChip(tr("Rechercher un classique"), selectedTab == 1, { onTabSelected(1) }, Modifier.testTag("oryn-discover-search"))
+        GlassChip(tr("Communauté"), selectedTab == 2, { onTabSelected(2) }, Modifier.testTag("oryn-discover-community"))
     }
 }
 
@@ -442,16 +450,15 @@ private fun OnlineBookRow(
     onDownload: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    Card(
-        modifier = Modifier.fillMaxWidth().solidSurface(RoundedCornerShape(26.dp)),
-        shape = RoundedCornerShape(26.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(OrynShape.medium),
+        color = colors.surface
     ) {
         Row(
-            Modifier.padding(10.dp),
+            Modifier.padding(OrynSpace.sm),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(OrynSpace.sm)
         ) {
             RemoteCover(
                 url = book.coverUrl,
@@ -459,44 +466,54 @@ private fun OnlineBookRow(
                     .width(48.dp)
                     .height(68.dp)
             )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(OrynSpace.xxs)) {
                 Text(
                     book.title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     book.author,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = inkSecondary(),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (book.language.isNotBlank()) {
                     Text(
                         book.language.uppercase(),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.onSurface
+                        style = MaterialTheme.typography.labelMedium,
+                        color = inkSecondary()
                     )
                 }
             }
-            when {
-                added -> Icon(
-                    OrynIcons.Check,
-                    contentDescription = tr("Déjà dans ta bibliothèque"),
-                    tint = colors.primary,
-                    modifier = Modifier.padding(end = 8.dp)
-                )
-                downloading -> CircularProgressIndicator(
-                    modifier = Modifier.padding(end = 8.dp).size(24.dp)
-                        .semantics { contentDescription = tr("Chargement…") },
-                    strokeWidth = 2.5.dp
-                )
-                else -> FilledTonalIconButton(onClick = onDownload) {
-                    Icon(OrynIcons.Download, contentDescription = tr("Ajouter à ma bibliothèque"))
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                when {
+                    added -> Icon(
+                        OrynIcons.Check,
+                        contentDescription = tr("Déjà dans ta bibliothèque"),
+                        tint = colors.onSurface
+                    )
+                    downloading -> {
+                        val label = tr("Téléchargement du livre…")
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp).semantics { contentDescription = label },
+                            color = colors.onSurface,
+                            strokeWidth = 2.dp
+                        )
+                    }
+                    else -> FilledTonalIconButton(
+                        onClick = onDownload,
+                        modifier = Modifier.size(48.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = colors.surfaceContainerHigh,
+                            contentColor = colors.onSurface
+                        )
+                    ) {
+                        Icon(OrynIcons.Download, contentDescription = tr("Ajouter à ma bibliothèque"))
+                    }
                 }
             }
         }
@@ -514,7 +531,7 @@ private fun RemoteCover(url: String?, modifier: Modifier = Modifier) {
         }
     }
     // Keep remote previews faithful to the same neutral, uncropped cover policy as local books.
-    Surface(modifier = modifier, shape = RoundedCornerShape(10.dp), color = colors.surfaceContainerLowest) {
+    Surface(modifier = modifier, shape = RoundedCornerShape(OrynShape.control), color = colors.surfaceContainerLowest) {
         val image = bitmap
         if (image != null) {
             Image(

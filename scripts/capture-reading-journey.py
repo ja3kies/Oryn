@@ -40,6 +40,32 @@ def capture(name):
     (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
 
+def capture_discover_themes():
+    """Capture both Discover surfaces on the same emulator and restore its theme."""
+    night_setting = adb("shell", "cmd", "uimode", "night").decode().strip().split()[-1]
+    if night_setting not in {"yes", "no", "auto", "custom"}:
+        raise RuntimeError(f"Unknown emulator theme mode: {night_setting}")
+    try:
+        for mode, name, config in (("no", "light", "notnight"), ("yes", "dark", "night")):
+            adb("shell", "cmd", "uimode", "night", mode)
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline:
+                config_line = adb("shell", "am", "get-config").decode().splitlines()[0]
+                if config in re.split(r"[-\s]", config_line):
+                    break
+                time.sleep(0.25)
+            else:
+                raise RuntimeError(f"Emulator did not switch to {name} mode")
+            tap("Catalogues", "Catalogs")
+            wait_for("Récents · accès ouvert et licences libres", "Recent · open access and free licenses")
+            capture(f"05-catalog-{name}")
+            tap("Rechercher un classique", "Search for a classic")
+            wait_for("Titre ou auteur…", "Title or author…")
+            capture(f"05-explore-{name}")
+    finally:
+        adb("shell", "cmd", "uimode", "night", night_setting)
+
+
 adb("shell", "am", "start", "-W", "-n", ACTIVITY)
 wait_for("Passer", "Skip")
 capture("01-onboarding")
@@ -54,7 +80,7 @@ wait_for("Bibliothèque", "Library")
 capture("04-library")
 tap("Découvrir", "Discover")
 wait_for("Découvrir", "Discover")
-capture("05-discover")
+capture_discover_themes()
 
 # Use Android's real document picker and a uniquely numbered local text.
 # The same visible passage after a cold start checks restoration independently of Room.

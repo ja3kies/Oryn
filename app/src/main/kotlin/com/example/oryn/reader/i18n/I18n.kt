@@ -558,6 +558,8 @@ private val Dictionary: Map<String, String> by lazy {
         "Les plus populaires" to "Most popular",
         "Résultats" to "Results",
         "Parcourir Gutenberg" to "Browse Gutenberg",
+        "Effacer la recherche" to "Clear search",
+        "Afficher toutes les langues" to "Show all languages",
         "Aucun livre trouvé." to "No books found.",
         "Impossible de charger la suite." to "Couldn't load more.",
         "Chargement…" to "Loading…",
