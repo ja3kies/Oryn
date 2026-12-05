@@ -46,8 +46,7 @@ internal class LibrarySource(
 internal val recentSources = listOf(
     LibrarySource("DOAB", "Plus de 88 000 livres académiques en accès ouvert", "https://www.doabooks.org"),
     LibrarySource("OAPEN", "Livres scientifiques récents, PDF libres", "https://library.oapen.org"),
-    LibrarySource("Des livres en communs", "Essais, BD et fictions sous licence libre (Framasoft)", "https://deslivresencommuns.org"),
-    LibrarySource("Open Library", "Millions de titres ; seuls les livres du domaine public sont téléchargeables", "https://openlibrary.org")
+    LibrarySource("Des livres en communs", "Essais, BD et fictions sous licence libre (Framasoft)", "https://deslivresencommuns.org")
 )
 
 // Distinct from openly licensed catalogues. Opens in the SAME hardened

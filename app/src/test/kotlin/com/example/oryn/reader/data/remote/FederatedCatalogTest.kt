@@ -77,19 +77,12 @@ class FederatedCatalogTest {
         }
     }
 
-    @Test fun openLibraryExposesCanonicalDetailsWithoutInventingAFile() = runTest {
-        val body = """
-            {"docs":[{"key":"/works/OL66554W","title":"Pride and Prejudice","author_name":["Jane Austen"],"language":["eng","fre"],"ebook_access":"public"},
-            {"key":"https://other.example/works/OL8654W","title":"Unverified","language":["fre"]}]}
-        """
-        val result = openLibraryEditions("Pride", "fr") { request ->
-            assertEquals("openlibrary.org", request.host)
-            assertEquals("Pride language:fre", request.queryParameter("q"))
-            body
-        }.single()
-        assertNull(result.downloadUrl)
-        assertNull(result.language) // A work has many editions; do not claim one was matched.
-        assertEquals("https://openlibrary.org/works/OL66554W", result.detailUrl)
+    @Test fun nativeSearchUsesOnlyTheRemainingCatalogues() {
+        assertEquals(
+            listOf(CatalogProvider.GUTENBERG, CatalogProvider.STANDARD_EBOOKS,
+                CatalogProvider.WIKISOURCE, CatalogProvider.INTERNET_ARCHIVE),
+            FederatedCatalog.providers
+        )
     }
 
     @Test fun wikisourceOffersOnlyAWholeBookWithAnOfficialExportAnchor() = runTest {
@@ -151,17 +144,18 @@ class FederatedCatalogTest {
     }
 
     @Test fun slowAndRetriedSourcesDoNotReplaceVisibleWorksOrTheirFirstEditions() {
-        val early = CatalogEdition("open:1", CatalogProvider.OPEN_LIBRARY, "Pride and Prejudice", "Jane Austen", "en",
-            null, null, null, "https://openlibrary.org/works/OL66554W")
+        val early = CatalogEdition("standard:1", CatalogProvider.STANDARD_EBOOKS, "Pride and Prejudice", "Jane Austen", "en",
+            null, null, null, "https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice")
         val alternate = early.copy(key = "gutenberg:1342", provider = CatalogProvider.GUTENBERG,
-            downloadUrl = "https://www.gutenberg.org/ebooks/1342.epub3.images", format = "EPUB")
+            downloadUrl = "https://www.gutenberg.org/ebooks/1342.epub3.images", format = "EPUB",
+            detailUrl = "https://www.gutenberg.org/ebooks/1342")
         val strongerMatch = alternate.copy(key = "gutenberg:42", title = "Pride")
-        val providerSet = listOf(CatalogProvider.OPEN_LIBRARY, CatalogProvider.WIKISOURCE, CatalogProvider.GUTENBERG)
+        val providerSet = listOf(CatalogProvider.STANDARD_EBOOKS, CatalogProvider.WIKISOURCE, CatalogProvider.GUTENBERG)
         val session = CatalogSearchSession("Pride", providerSet)
-            .withReply(CatalogProvider.OPEN_LIBRARY, CatalogSourceReply.Found(listOf(early)))
+            .withReply(CatalogProvider.STANDARD_EBOOKS, CatalogSourceReply.Found(listOf(early)))
         assertTrue(session.isSearching)
         assertSame(early, session.groups.single().editions.single())
-        assertSame(session, session.retry(CatalogProvider.OPEN_LIBRARY))
+        assertSame(session, session.retry(CatalogProvider.STANDARD_EBOOKS))
         val failed = session.withReply(CatalogProvider.GUTENBERG, CatalogSourceReply.Failed)
         assertTrue(failed.hasFailures)
         val retry = failed.retry(CatalogProvider.GUTENBERG)

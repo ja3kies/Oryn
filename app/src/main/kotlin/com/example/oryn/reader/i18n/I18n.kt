@@ -571,7 +571,6 @@ private val Dictionary: Map<String, String> by lazy {
         "Livres scientifiques récents, PDF libres" to "Recent scholarly books, free PDFs",
         "Des livres en communs" to "Des livres en communs",
         "Essais, BD et fictions sous licence libre (Framasoft)" to "Essays, comics and fiction under free licenses (Framasoft)",
-        "Millions de titres ; seuls les livres du domaine public sont téléchargeables" to "Millions of titles; only public-domain books can be downloaded",
         "Classiques soigneusement relus et mis en forme" to "Carefully proofread and formatted classics",
         "La bibliothèque numérique de la BnF" to "The BnF digital library",
         "Textes du domaine public en français" to "Public-domain texts in French",

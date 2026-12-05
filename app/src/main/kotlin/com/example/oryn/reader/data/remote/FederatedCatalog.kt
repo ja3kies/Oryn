@@ -29,7 +29,6 @@ import kotlin.coroutines.resumeWithException
 internal enum class CatalogProvider(val displayName: String) {
     GUTENBERG("Project Gutenberg"),
     STANDARD_EBOOKS("Standard Ebooks"),
-    OPEN_LIBRARY("Open Library"),
     WIKISOURCE("Wikisource"),
     INTERNET_ARCHIVE("Internet Archive")
 }
@@ -55,7 +54,6 @@ internal object FederatedCatalog {
     private val sources: Map<CatalogProvider, CatalogSearch> = linkedMapOf(
         CatalogProvider.GUTENBERG to { query, lang -> gutenbergEditions(query, lang, ::fetchPublicCatalog) },
         CatalogProvider.STANDARD_EBOOKS to { query, lang -> standardEditions(query, lang, ::fetchPublicCatalog) },
-        CatalogProvider.OPEN_LIBRARY to { query, lang -> openLibraryEditions(query, lang, ::fetchPublicCatalog) },
         CatalogProvider.WIKISOURCE to { query, lang -> wikisourceEditions(query, lang, ::fetchPublicCatalog) },
         CatalogProvider.INTERNET_ARCHIVE to { query, lang -> internetArchiveEditions(query, lang, ::fetchPublicCatalog) }
     )
@@ -190,11 +188,9 @@ private suspend fun fetchPublicCatalog(url: HttpUrl): String = suspendCancellabl
 
 private val gutenbergBase = "https://www.gutenberg.org".toHttpUrl()
 private val standardBase = "https://standardebooks.org".toHttpUrl()
-private val openBase = "https://openlibrary.org".toHttpUrl()
 private val gutenbergId = Regex("/ebooks/([1-9][0-9]{0,8})\\.opds")
 private val gutenbergHosts = setOf("www.gutenberg.org", "gutenberg.org")
 private val standardHosts = setOf("standardebooks.org", "www.standardebooks.org")
-private val openWorkId = Regex("(?:/works/)?(OL[1-9][0-9]{0,14}W)")
 private val standardBookPath = Regex("/ebooks/[a-z0-9]+(?:[-_][a-z0-9]+)*/[a-z0-9]+(?:[-_][a-z0-9]+)*(?:/[a-z0-9]+(?:[-_][a-z0-9]+)*)?")
 private val downloadCounters = Regex("\\d[\\d,]* downloads?", RegexOption.IGNORE_CASE)
 
@@ -316,36 +312,6 @@ internal suspend fun standardEditions(query: String, language: String?, fetch: C
         CatalogEdition("standard:$path", CatalogProvider.STANDARD_EBOOKS, title, author,
             file?.language, null, null, null,
             standardBase.newBuilder().encodedPath(path).build().toString())
-    }
-}
-
-internal suspend fun openLibraryEditions(query: String, language: String?, fetch: CatalogFetch): List<CatalogEdition> {
-    val words = query.replace(Regex("""[+\-!(){}\[\]^"~*?:\\/|&]"""), " ")
-    val languageToken = when (language) {
-        "fr" -> "fre"
-        "en" -> "eng"
-        "es" -> "spa"
-        else -> null
-    }
-    val term = languageToken?.let { "$words language:$it" } ?: words
-    val search = openBase.newBuilder().encodedPath("/search.json")
-        .addQueryParameter("q", term)
-        .addQueryParameter("fields", "key,title,author_name,language")
-        .addQueryParameter("limit", "20").build()
-    val docs = JSONObject(fetch(search)).getJSONArray("docs")
-    return (0 until minOf(docs.length(), 20)).mapNotNull { index ->
-        val item = docs.optJSONObject(index) ?: return@mapNotNull null
-        val id = openWorkId.matchEntire(item.optString("key"))?.groupValues?.get(1) ?: return@mapNotNull null
-        val title = elementText(item.optString("title")).ifBlank { return@mapNotNull null }
-        val names = item.optJSONArray("author_name")
-        val author = (0 until minOf(names?.length() ?: 0, 5))
-            .map { elementText(names?.optString(it)) }.filter { it.isNotBlank() }.joinToString(", ")
-        val kinds = item.optJSONArray("language")
-        val languages = (0 until minOf(kinds?.length() ?: 0, 100))
-            .mapNotNull { kinds?.optString(it)?.let(::languageCode) }.distinct()
-        if (language != null && language !in languages) return@mapNotNull null
-        CatalogEdition("open:$id", CatalogProvider.OPEN_LIBRARY, title, author,
-            languages.singleOrNull(), null, null, null, openBase.newBuilder().encodedPath("/works/$id").build().toString())
     }
 }
 

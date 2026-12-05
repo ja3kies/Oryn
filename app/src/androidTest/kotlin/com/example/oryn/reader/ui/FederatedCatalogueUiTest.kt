@@ -32,12 +32,12 @@ import org.junit.Test
 class FederatedCatalogueUiTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
     private val gutenbergUrl = "https://www.gutenberg.org/ebooks/11.epub3.images"
-    private val openLibraryUrl = "https://openlibrary.org/works/OL8193421W"
+    private val standardUrl = "https://standardebooks.org/ebooks/lewis-carroll/alices-adventures-in-wonderland"
     private val alice = CatalogWork("alice", "Alice’s Adventures in Wonderland", "Lewis Carroll", listOf(
         CatalogEdition("pg-11", CatalogProvider.GUTENBERG, "Alice’s Adventures in Wonderland", "Lewis Carroll",
             "en", null, "EPUB", gutenbergUrl, "https://www.gutenberg.org/ebooks/11"),
-        CatalogEdition("ol-alice", CatalogProvider.OPEN_LIBRARY, "Alice’s Adventures in Wonderland", "Lewis Carroll",
-            "en", null, null, null, openLibraryUrl)
+        CatalogEdition("se-alice", CatalogProvider.STANDARD_EBOOKS, "Alice’s Adventures in Wonderland", "Lewis Carroll",
+            "en", null, null, null, standardUrl)
     ))
 
     @Test fun searchShowsFastResultsAndRetriesOnlyTheFailedSource() {
@@ -49,10 +49,10 @@ class FederatedCatalogueUiTest {
                 calls += source to query
                 when (source) {
                     CatalogProvider.GUTENBERG -> CatalogSourceReply.Found(listOf(alice.editions.first()))
-                    CatalogProvider.OPEN_LIBRARY -> slow.await()
-                    CatalogProvider.STANDARD_EBOOKS -> if (calls.count { it.first == source } == 1) CatalogSourceReply.Failed
+                    CatalogProvider.STANDARD_EBOOKS -> slow.await()
+                    CatalogProvider.WIKISOURCE -> if (calls.count { it.first == source } == 1) CatalogSourceReply.Failed
                         else retry.await()
-                    CatalogProvider.WIKISOURCE, CatalogProvider.INTERNET_ARCHIVE ->
+                    CatalogProvider.INTERNET_ARCHIVE ->
                         CatalogSourceReply.Found(emptyList())
                 }
             })
@@ -64,16 +64,21 @@ class FederatedCatalogueUiTest {
         field.performImeAction()
         list.performScrollToNode(hasText(alice.title))
         ui.onNodeWithText(alice.title).assertExists()
-        ui.runOnIdle { assertEquals(CatalogProvider.entries.size, calls.size) }
+        ui.runOnIdle {
+            assertEquals(4, calls.size)
+            assertEquals(setOf(CatalogProvider.GUTENBERG, CatalogProvider.STANDARD_EBOOKS,
+                CatalogProvider.WIKISOURCE, CatalogProvider.INTERNET_ARCHIVE), calls.map { it.first }.toSet())
+        }
 
         list.performScrollToNode(hasTestTag("oryn-catalog-sources"))
         ui.onNodeWithTag("oryn-catalog-sources").performClick()
         ui.onNodeWithText(tr("Recherche en cours")).assertExists()
-        list.performScrollToNode(hasTestTag("oryn-catalog-retry-STANDARD_EBOOKS"))
-        ui.onNodeWithTag("oryn-catalog-retry-STANDARD_EBOOKS").performScrollTo().performClick()
+        ui.onNodeWithText("Open Library").assertDoesNotExist()
+        list.performScrollToNode(hasTestTag("oryn-catalog-retry-WIKISOURCE"))
+        ui.onNodeWithTag("oryn-catalog-retry-WIKISOURCE").performScrollTo().performClick()
         ui.runOnIdle {
             assertEquals(CatalogProvider.entries.size + 1, calls.size)
-            assertEquals(CatalogProvider.STANDARD_EBOOKS to "Alice", calls.last())
+            assertEquals(CatalogProvider.WIKISOURCE to "Alice", calls.last())
             slow.complete(CatalogSourceReply.Found(alice.editions.drop(1)))
         }
         list.performScrollToNode(hasText(alice.title))
@@ -88,10 +93,10 @@ class FederatedCatalogueUiTest {
             CatalogWorkCard(work.value, emptyMap(), emptyMap(), onDownload = { _, _ -> },
                 onSite = {}, onReadBook = {})
         } }
-        ui.onNodeWithTag("oryn-catalog-site-ol-alice").assertExists()
+        ui.onNodeWithTag("oryn-catalog-site-se-alice").assertExists()
         ui.onNodeWithTag("oryn-catalog-download-pg-11").assertDoesNotExist()
         ui.runOnIdle { work.value = alice.copy(editions = alice.editions.reversed()) }
-        ui.onNodeWithTag("oryn-catalog-site-ol-alice").assertExists()
+        ui.onNodeWithTag("oryn-catalog-site-se-alice").assertExists()
         ui.onNodeWithTag("oryn-catalog-download-pg-11").assertExists()
     }
 
@@ -107,10 +112,10 @@ class FederatedCatalogueUiTest {
                 onReadBook = { read = it })
         } }
         ui.onNodeWithText(tr("Voir l’autre édition")).performClick()
-        ui.onNodeWithTag("oryn-catalog-site-ol-alice").performClick()
+        ui.onNodeWithTag("oryn-catalog-site-se-alice").performClick()
         ui.onNodeWithTag("oryn-catalog-download-pg-11").performClick()
         ui.runOnIdle {
-            assertEquals(openLibraryUrl, site)
+            assertEquals(standardUrl, site)
             assertEquals(gutenbergUrl, downloaded)
             phases.value = mapOf(gutenbergUrl to WebImportPhase.IMPORTING)
         }

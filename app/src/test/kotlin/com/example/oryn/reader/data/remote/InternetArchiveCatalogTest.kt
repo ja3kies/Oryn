@@ -122,10 +122,10 @@ class InternetArchiveCatalogTest {
     }
 
     @Test fun delayedArchiveReplyPreservesOtherSourcesAndKeepsItsVerifiedFile() = runTest {
-        val early = CatalogEdition("open:1", CatalogProvider.OPEN_LIBRARY, "Pride and Prejudice",
-            "Jane Austen", "en", null, null, null, "https://openlibrary.org/works/OL66554W")
+        val early = CatalogEdition("standard:1", CatalogProvider.STANDARD_EBOOKS, "Pride and Prejudice",
+            "Jane Austen", "en", null, null, null, "https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice")
         val released = CatalogSearchSession("Pride", FederatedCatalog.providers)
-            .withReply(CatalogProvider.OPEN_LIBRARY, CatalogSourceReply.Found(listOf(early)))
+            .withReply(CatalogProvider.STANDARD_EBOOKS, CatalogSourceReply.Found(listOf(early)))
         assertTrue(released.isSearching)
         assertSame(early, released.groups.single().editions.single())
         val reply = catalogSourceReply("Pride", "en", source = { query, lang ->
