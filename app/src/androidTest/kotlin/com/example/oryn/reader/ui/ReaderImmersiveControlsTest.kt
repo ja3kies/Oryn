@@ -103,6 +103,14 @@ class ReaderImmersiveControlsTest {
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         rule.waitForIdle()
     }
+    private fun awaitCompactControls() {
+        // Back/Escape arrives from Android, outside the Compose test clock. Wait for the
+        // real sheet-to-compact transition, not just for the current queue to be idle.
+        rule.waitUntil(5_000) {
+            rule.onNodeWithContentDescription(tr("Tous les réglages")).isDisplayed()
+        }
+    }
+
     private fun reveal() { rule.onNodeWithTag("ReadingSurface").performTouchInput { click(center) } }
 
     @Test fun justifiedItalicShortWordPaintsBothLettersAndStopsBeforeNextWord() {
@@ -196,11 +204,14 @@ class ReaderImmersiveControlsTest {
         rule.onNodeWithText(tr("Réglages de lecture")).assertIsDisplayed()
         rule.onNodeWithTag("ReaderCompactTopBar").assertDoesNotExist()
         pressBack()
+        awaitCompactControls()
         rule.onNodeWithContentDescription(tr("Tous les réglages")).assertIsDisplayed()
         pressBack()
+        rule.waitUntilDoesNotExist(hasContentDescription(tr("Tous les réglages")), 5_000)
         rule.onNodeWithContentDescription(tr("Tous les réglages")).assertDoesNotExist()
         rule.runOnIdle { assertEquals(0, exits.get()) }
         pressBack()
+        rule.waitUntil(5_000) { exits.get() == 1 }
         rule.runOnIdle { assertEquals(1, exits.get()) }
     }
     @Test fun downwardSwipeDismissesTheSheetToCompact() {
@@ -216,6 +227,7 @@ class ReaderImmersiveControlsTest {
         rule.onNodeWithContentDescription(tr("Typographie")).performClick()
         rule.onNodeWithText(tr("Police")).assertIsDisplayed()
         pressBack()
+        awaitCompactControls()
         rule.onNodeWithContentDescription(tr("Passer en mode défilement")).performClick()
         rule.onNodeWithContentDescription(tr("Passer en mode pages")).assertIsDisplayed()
         rule.onNodeWithContentDescription(tr("Tous les réglages")).performClick()
@@ -276,7 +288,7 @@ class ReaderImmersiveControlsTest {
         rule.onNodeWithText(tr("Réglages de lecture")).assertIsDisplayed()
         rule.runOnIdle { assertEquals(before, position.get()); assertEquals(writes, progressWrites.get()) }
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
-        rule.waitForIdle()
+        awaitCompactControls()
         rule.onNodeWithContentDescription(tr("Tous les réglages")).assertIsDisplayed()
     }
 
