@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTextInput
 import com.example.oryn.reader.WebImportPhase
 import com.example.oryn.reader.data.local.entity.BookEntity
@@ -22,6 +23,7 @@ import com.example.oryn.reader.data.remote.CatalogSourceReply
 import com.example.oryn.reader.data.remote.CatalogWork
 import com.example.oryn.reader.data.remote.catalogueImportName
 import com.example.oryn.reader.i18n.tr
+import com.example.oryn.reader.i18n.trf
 import com.example.oryn.reader.ui.screen.CatalogWorkCard
 import com.example.oryn.reader.ui.screen.FederatedCatalogueScreen
 import kotlinx.coroutines.CompletableDeferred
@@ -85,6 +87,38 @@ class FederatedCatalogueUiTest {
         ui.onNodeWithTag("oryn-catalog-download-pg-11").assertExists()
         ui.onNodeWithText(tr("Voir l’autre édition")).assertExists()
         ui.runOnIdle { retry.complete(CatalogSourceReply.Found(emptyList())) }
+    }
+
+    @Test fun changingDraftLanguageDoesNotSendThePreviousQueryAgain() {
+        val calls = mutableListOf<Triple<CatalogProvider, String, String?>>()
+        ui.setContent { MaterialTheme {
+            FederatedCatalogueScreen(Modifier, header = {}, onSite = {}, onReadBook = {}, searchSource = { source, query, language ->
+                calls += Triple(source, query, language)
+                CatalogSourceReply.Found(emptyList())
+            })
+        } }
+        val field = ui.onNodeWithTag("oryn-catalog-query")
+        val menu = ui.onNodeWithTag("oryn-catalog-language")
+        field.performTextInput("Alice")
+        field.performImeAction()
+        val searchCount = CatalogProvider.entries.size
+        ui.runOnIdle {
+            assertEquals(searchCount, calls.size)
+            assertEquals(setOf("Alice" to null), calls.map { it.second to it.third }.toSet())
+        }
+
+        field.performTextReplacement("Jules Verne")
+        menu.performClick()
+        ui.onNodeWithTag("oryn-catalog-language-fr").performClick()
+        ui.runOnIdle { assertEquals(searchCount, calls.size) }
+        ui.onNodeWithText(trf("Résultats pour « %s »", "Alice")).assertExists()
+
+        ui.onNodeWithTag("oryn-catalog-submit").performClick()
+        ui.runOnIdle {
+            assertEquals(searchCount * 2, calls.size)
+            assertEquals(setOf("Jules Verne" to "fr"),
+                calls.drop(searchCount).map { it.second to it.third }.toSet())
+        }
     }
 
     @Test fun arrivingDownloadDoesNotReplaceTheExistingBookPage() {

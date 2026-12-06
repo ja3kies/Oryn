@@ -3,7 +3,6 @@ package com.example.oryn.reader.ui.screen
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -30,9 +28,6 @@ import androidx.compose.ui.unit.dp
 import com.example.oryn.reader.i18n.Text
 import com.example.oryn.reader.i18n.tr
 import com.example.oryn.reader.ui.components.GlassChip
-import com.example.oryn.reader.ui.components.GlassIconButton
-import com.example.oryn.reader.ui.components.OrynIcons
-import com.example.oryn.reader.ui.components.inkSecondary
 import com.example.oryn.reader.ui.components.navBarClearance
 import com.example.oryn.reader.ui.theme.OrynSpace
 
@@ -76,7 +71,6 @@ internal val classicSources = listOf(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExploreScreen(
-    onImportClick: () -> Unit,
     modifier: Modifier = Modifier,
     onReadBook: (Long) -> Unit = {}
 ) {
@@ -88,7 +82,7 @@ fun ExploreScreen(
         searchState.SaveableStateProvider("federated-catalogue") {
             FederatedCatalogueScreen(
                 modifier = modifier,
-                header = { DiscoverHeader(tab, { tab = it }, onImportClick) },
+                header = { DiscoverHeader(tab, { tab = it }) },
                 onSite = { edition -> openSource = edition },
                 onReadBook = onReadBook
             )
@@ -102,7 +96,7 @@ fun ExploreScreen(
             contentPadding = PaddingValues(bottom = navBarClearance),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            item { DiscoverHeader(tab, { tab = it }, onImportClick) }
+            item { DiscoverHeader(tab, { tab = it }) }
 
             if (tab == 2) {
                 item { CommunityCatalogSection() }
@@ -114,13 +108,6 @@ fun ExploreScreen(
                 }
                 item {
                     CatalogSourceGroup(tr("Récents · accès ouvert et licences libres"), recentSources) { openSource = it }
-                }
-                item {
-                    Text(
-                        tr("Les romans récents du commerce sont protégés (DRM) : ils ne peuvent pas être ajoutés à l'app."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = inkSecondary()
-                    )
                 }
                 item {
                     CatalogSourceGroup(tr("Classiques · domaine public"), classicSources) { openSource = it }
@@ -140,17 +127,14 @@ fun ExploreScreen(
 }
 
 @Composable
-private fun DiscoverHeader(tab: Int, onTabSelected: (Int) -> Unit, onImportClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
+private fun DiscoverHeader(tab: Int, onTabSelected: (Int) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-            Modifier.fillMaxWidth().padding(top = OrynSpace.md, bottom = OrynSpace.xxs),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(tr("Découvrir"), style = MaterialTheme.typography.headlineLarge, color = colors.onBackground,
-                modifier = Modifier.weight(1f).semantics { heading() })
-            GlassIconButton(OrynIcons.Plus, tr("Importer depuis l'appareil"), onClick = onImportClick)
-        }
+        Text(
+            tr("Découvrir"), style = MaterialTheme.typography.headlineLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(top = OrynSpace.md, bottom = OrynSpace.xxs)
+                .semantics { heading() }
+        )
         DiscoverTabs(tab, onTabSelected)
     }
 }

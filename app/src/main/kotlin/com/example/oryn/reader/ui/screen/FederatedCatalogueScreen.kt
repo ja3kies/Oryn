@@ -1,6 +1,7 @@
 package com.example.oryn.reader.ui.screen
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,12 +15,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +48,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -93,26 +95,30 @@ internal fun FederatedCatalogueScreen(
 
     var draft by rememberSaveable { mutableStateOf("") }
     var submitted by rememberSaveable { mutableStateOf("") }
-    var language by rememberSaveable { mutableStateOf("") }
+    var draftLanguage by rememberSaveable { mutableStateOf("") }
+    var submittedLanguage by rememberSaveable { mutableStateOf("") }
     var request by rememberSaveable { mutableIntStateOf(0) }
     val providers = remember { FederatedCatalog.providers }
-    var session by remember(submitted, language, request) {
+    var session by remember(submitted, submittedLanguage, request) {
         mutableStateOf(CatalogSearchSession(submitted, providers))
     }
-    var attempts by remember(submitted, language, request) { mutableStateOf(emptyMap<CatalogProvider, Int>()) }
-    var sourcesExpanded by remember(submitted, language, request) { mutableStateOf(false) }
+    var attempts by remember(submitted, submittedLanguage, request) { mutableStateOf(emptyMap<CatalogProvider, Int>()) }
+    var sourcesExpanded by remember(submitted, submittedLanguage, request) { mutableStateOf(false) }
     val searching = submitted.isNotBlank() && session.isSearching
 
+    val canSubmit = draft.trim().length >= 2 &&
+        (!searching || draft.trim() != submitted || draftLanguage != submittedLanguage)
+
     fun submit() {
-        val query = draft.trim()
-        if (query.length < 2 || searching && query == submitted) return
+        if (!canSubmit) return
         focus.clearFocus()
-        submitted = query
+        submitted = draft.trim()
+        submittedLanguage = draftLanguage
         request++
     }
 
     val activeQuery = submitted
-    val activeLanguage = language.ifBlank { null }
+    val activeLanguage = submittedLanguage.ifBlank { null }
     if (activeQuery.isNotBlank()) providers.forEach { provider ->
         key(provider) {
             LaunchedEffect(activeQuery, activeLanguage, request, attempts[provider]) {
@@ -154,15 +160,11 @@ internal fun FederatedCatalogueScreen(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { submit() })
                     )
-                    Button(onClick = ::submit, enabled = draft.trim().length >= 2 && (!searching || draft.trim() != submitted),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(tr("Rechercher"))
-                    }
-                    Text(tr("Langue"), style = MaterialTheme.typography.labelLarge)
-                    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(OrynSpace.xs)) {
-                        searchLanguages.forEach { (code, label) ->
-                            FilterChip(selected = code == language, onClick = { language = code },
-                                label = { Text(tr(label)) }, modifier = Modifier.heightIn(min = 48.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(OrynSpace.xs)) {
+                        CatalogLanguageMenu(draftLanguage) { draftLanguage = it }
+                        Button(onClick = ::submit, enabled = canSubmit,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("oryn-catalog-submit")) {
+                            Text(tr("Rechercher"))
                         }
                     }
                     Text(tr("La recherche est envoyée aux catalogues compatibles."), color = inkSecondary(),
@@ -172,8 +174,14 @@ internal fun FederatedCatalogueScreen(
         }
         if (submitted.isNotBlank()) {
             item(key = "catalog-results-heading") {
-                Text(trf("Résultats pour « %s »", submitted), style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.semantics { heading() })
+                Column(verticalArrangement = Arrangement.spacedBy(OrynSpace.xxs)) {
+                    Text(trf("Résultats pour « %s »", submitted), style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.semantics { heading() })
+                    if (submittedLanguage.isNotEmpty()) {
+                        Text(trf("Langue : %s", catalogLanguageLabel(submittedLanguage)),
+                            style = MaterialTheme.typography.bodySmall, color = inkSecondary())
+                    }
+                }
             }
             item(key = "catalog-source-status") {
                 CatalogSourceStatus(
@@ -202,6 +210,36 @@ internal fun FederatedCatalogueScreen(
                 CatalogWorkCard(work, booksByFile, phases,
                     onDownload = { url, format -> viewModel.addCatalogueBook(url, format) },
                     onSite = onSite, onReadBook = onReadBook)
+            }
+        }
+    }
+}
+
+private fun catalogLanguageLabel(language: String): String =
+    searchLanguages.first { it.first == language }.second
+
+@Composable
+private fun CatalogLanguageMenu(language: String, onChange: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(
+            onClick = { expanded = true },
+            modifier = Modifier.heightIn(min = 48.dp).testTag("oryn-catalog-language")
+        ) {
+            Text(trf("Langue : %s", tr(catalogLanguageLabel(language))))
+            Icon(OrynIcons.Chevron, null,
+                modifier = Modifier.padding(start = OrynSpace.xxs).size(16.dp).rotate(90f))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            searchLanguages.forEach { (code, label) ->
+                DropdownMenuItem(
+                    text = { Text(tr(label)) },
+                    onClick = { onChange(code); expanded = false },
+                    modifier = Modifier.testTag("oryn-catalog-language-$code").semantics {
+                        selected = language == code
+                    },
+                    trailingIcon = if (language == code) ({ Icon(OrynIcons.Check, null) }) else null
+                )
             }
         }
     }

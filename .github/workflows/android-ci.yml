@@ -13,6 +13,7 @@ on:
       - main
       - 'security/**'
       - 'feat/oryn-reader-150'
+      - 'feat/oryn-explorer-search-clarity-20261206'
       - 'preview/oryn-combined-20261205'
       - 'preview/oryn-1.2.18-publication'
 
