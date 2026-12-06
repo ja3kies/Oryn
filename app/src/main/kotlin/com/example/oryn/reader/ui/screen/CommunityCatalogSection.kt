@@ -53,6 +53,7 @@ import com.example.oryn.reader.community.CommunitySimulationScenario
 import com.example.oryn.reader.community.CommunitySort
 import com.example.oryn.reader.community.RemoteCommunityCatalogRepository
 import com.example.oryn.reader.community.SupabaseCommunityCatalogApi
+import com.example.oryn.reader.community.auth.AuthConfiguration
 import com.example.oryn.reader.community.auth.CommunityAuthRuntime
 import com.example.oryn.reader.i18n.Text
 import com.example.oryn.reader.i18n.tr
@@ -66,12 +67,35 @@ import com.example.oryn.reader.ui.theme.OrynSpace
 @Composable
 fun CommunityCatalogSection() {
     val context = LocalContext.current
+    val config = remember { CommunityConfiguration.fromBuild() }
+    var demonstration by rememberSaveable { mutableStateOf(false) }
+    val demoToggle: @Composable () -> Unit = {
+        if (CommunityDevelopmentCatalog.available) {
+            OutlinedButton(onClick = { demonstration = !demonstration }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(tr(if (demonstration) "Quitter la démonstration" else "Explorer la démonstration · développement"))
+            }
+        }
+    }
+
+    if (!config.isAvailable && !(demonstration && CommunityDevelopmentCatalog.available)) {
+        Column(verticalArrangement = Arrangement.spacedBy(OrynSpace.md)) {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(OrynShape.card), color = MaterialTheme.colorScheme.surface) {
+                Column(Modifier.padding(OrynSpace.md)) {
+                    CommunityCatalogStatus(CommunityCatalogState.Unavailable, onRetry = null)
+                }
+            }
+            demoToggle()
+            if (remember { AuthConfiguration.fromBuild().isEnabled }) {
+                CommunityAuthSection(remember(context.applicationContext) { CommunityAuthRuntime.get(context.applicationContext) })
+            }
+        }
+        return
+    }
+
     val runtime = remember(context.applicationContext) { CommunityAuthRuntime.get(context.applicationContext) }
-    val remote = remember(runtime) {
-        val config = CommunityConfiguration.fromBuild()
+    val remote = remember(runtime, config) {
         RemoteCommunityCatalogRepository(config, runtime.controller, SupabaseCommunityCatalogApi(config))
     }
-    var demonstration by rememberSaveable { mutableStateOf(false) }
     var scenario by rememberSaveable { mutableStateOf(CommunitySimulationScenario.Content) }
     val repository = remember(demonstration, scenario, remote) {
         if (demonstration && CommunityDevelopmentCatalog.available) CommunityDevelopmentCatalog.repository(scenario) ?: remote else remote
@@ -82,11 +106,7 @@ fun CommunityCatalogSection() {
     var shareOpen by remember(repository) { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(OrynSpace.md)) {
-        if (CommunityDevelopmentCatalog.available) {
-            OutlinedButton(onClick = { demonstration = !demonstration }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(tr(if (demonstration) "Quitter la démonstration" else "Explorer la démonstration · développement"))
-            }
-        }
+        demoToggle()
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(OrynShape.card), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.padding(OrynSpace.md), verticalArrangement = Arrangement.spacedBy(OrynSpace.sm)) {
                 if (state.origin == CommunityOrigin.Simulation) {

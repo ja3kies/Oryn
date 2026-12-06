@@ -87,6 +87,10 @@ class CommunityAndroidScenariosTest {
         compose.setContent { OrynTheme(darkTheme = false) {
             Column(Modifier.verticalScroll(rememberScrollState())) { CommunityCatalogSection() }
         } }
+        compose.onNodeWithText(tr("Le catalogue communautaire n’est pas encore disponible. Ta bibliothèque reste accessible hors ligne.")).assertExists()
+        compose.onNodeWithText(tr("Rechercher dans la communauté")).assertDoesNotExist()
+        compose.onNodeWithText(tr("Préparer le partage d’un EPUB")).assertDoesNotExist()
+        compose.onNodeWithText(tr("Compte communautaire")).assertDoesNotExist()
         compose.onNodeWithText(tr("Explorer la démonstration · développement")).performScrollTo().performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithText(tr("EPUB de démonstration 01")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(tr("Rechercher dans la communauté")).performScrollTo().performTextReplacement("Demonstration EPUB 01")
