@@ -27,7 +27,6 @@ concurrency:
 jobs:
   build:
     if: ${{ github.ref != 'refs/heads/preview/oryn-1.2.18-publication' }}
-    if: ${{ github.ref != 'refs/heads/preview/oryn-1.2.18-publication' }}
     name: Validate Android and build test APK
     runs-on: ubuntu-latest
     steps:
@@ -135,7 +134,6 @@ jobs:
         run: rm -f "$RUNNER_TEMP/oryn-debug.p12"
 
   android-device:
-    if: ${{ github.ref != 'refs/heads/preview/oryn-1.2.18-publication' }}
     if: ${{ github.ref != 'refs/heads/preview/oryn-1.2.18-publication' }}
     name: Exercise reader and library on Android 35
     runs-on: ubuntu-latest
