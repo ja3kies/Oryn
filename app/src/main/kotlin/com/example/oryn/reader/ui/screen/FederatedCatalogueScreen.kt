@@ -160,10 +160,16 @@ internal fun FederatedCatalogueScreen(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { submit() })
                     )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(OrynSpace.xs)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(OrynSpace.xs),
+                        verticalArrangement = Arrangement.spacedBy(OrynSpace.xs)
+                    ) {
                         CatalogLanguageMenu(draftLanguage) { draftLanguage = it }
-                        Button(onClick = ::submit, enabled = canSubmit,
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("oryn-catalog-submit")) {
+                        Button(
+                            onClick = ::submit, enabled = canSubmit,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("oryn-catalog-submit"),
+                            contentPadding = PaddingValues(horizontal = OrynSpace.md, vertical = OrynSpace.xs)
+                        ) {
                             Text(tr("Rechercher"))
                         }
                     }
@@ -224,7 +230,8 @@ private fun CatalogLanguageMenu(language: String, onChange: (String) -> Unit) {
     Box {
         OutlinedButton(
             onClick = { expanded = true },
-            modifier = Modifier.heightIn(min = 48.dp).testTag("oryn-catalog-language")
+            modifier = Modifier.heightIn(min = 48.dp).testTag("oryn-catalog-language"),
+            contentPadding = PaddingValues(horizontal = OrynSpace.sm, vertical = OrynSpace.xs)
         ) {
             Text(trf("Langue : %s", tr(catalogLanguageLabel(language))))
             Icon(OrynIcons.Chevron, null,

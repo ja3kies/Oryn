@@ -1,6 +1,14 @@
 package com.example.oryn.reader.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -87,6 +95,32 @@ class FederatedCatalogueUiTest {
         ui.onNodeWithTag("oryn-catalog-download-pg-11").assertExists()
         ui.onNodeWithText(tr("Voir l’autre édition")).assertExists()
         ui.runOnIdle { retry.complete(CatalogSourceReply.Found(emptyList())) }
+    }
+
+    @Test fun compactSearchControlsFitAt320DpAndStayTouchableWithLargeText() {
+        val scale = mutableStateOf(1f)
+        ui.setContent { MaterialTheme {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, scale.value)) {
+                Box(Modifier.width(320.dp)) {
+                    FederatedCatalogueScreen(Modifier, header = {}, onSite = {}, onReadBook = {},
+                        searchSource = { _, _, _ -> error("Opening search should not send a request") })
+                }
+            }
+        } }
+        val language = ui.onNodeWithTag("oryn-catalog-language")
+        val submit = ui.onNodeWithTag("oryn-catalog-submit")
+        language.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        submit.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val menuBounds = language.fetchSemanticsNode().boundsInRoot
+        val submitBounds = submit.fetchSemanticsNode().boundsInRoot
+        assertEquals(menuBounds.top, submitBounds.top, 1f)
+
+        ui.runOnIdle { scale.value = 1.8f }
+        language.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        submit.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        language.performClick()
+        ui.onNodeWithTag("oryn-catalog-language-fr").assertIsDisplayed().performClick()
     }
 
     @Test fun changingDraftLanguageDoesNotSendThePreviousQueryAgain() {
