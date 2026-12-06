@@ -4,6 +4,7 @@ import com.example.oryn.reader.i18n.tr
 import com.example.oryn.reader.i18n.trf
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -108,9 +109,11 @@ internal const val RECENT_WINDOW_MS = 30L * 24 * 3600 * 1000
 internal fun String.plain(): String =
     Normalizer.normalize(lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
 
-internal fun BookEntity.matches(filter: HomeFilter, readingIds: Set<Long>): Boolean = when (filter) {
+private fun BookEntity.isInProgress(): Boolean = progress >= 0.01f && progress < 0.98f
+
+internal fun BookEntity.matches(filter: HomeFilter): Boolean = when (filter) {
     HomeFilter.ALL -> true
-    HomeFilter.READING -> id in readingIds
+    HomeFilter.READING -> isInProgress()
     HomeFilter.UNREAD -> progress < 0.01f
     HomeFilter.DONE -> progress >= 0.98f
     HomeFilter.FAVORITES -> isFavorite
@@ -119,7 +122,7 @@ internal fun BookEntity.matches(filter: HomeFilter, readingIds: Set<Long>): Bool
 internal fun recentReading(books: List<BookEntity>): List<BookEntity> {
     val now = System.currentTimeMillis()
     return books
-        .filter { it.progress >= 0.01f && it.progress < 0.98f && now - it.lastReadTimestamp <= RECENT_WINDOW_MS }
+        .filter { it.isInProgress() && now - it.lastReadTimestamp <= RECENT_WINDOW_MS }
         .sortedByDescending { it.lastReadTimestamp }
         .take(MAX_READING)
 }
@@ -177,13 +180,12 @@ internal fun LibraryContent(
     val sort = HomeSort.valueOf(sortName)
     val view = LibraryView.valueOf(viewName)
 
-    val reading = remember(books) { recentReading(books) }
-    val readingIds = remember(reading) { reading.map { it.id }.toSet() }
+    val readingCount = remember(books) { books.count { it.isInProgress() } }
 
-    val shown = remember(books, query, filter, sort, readingIds) {
+    val shown = remember(books, query, filter, sort) {
         val q = query.trim().plain()
         books
-            .filter { it.matches(filter, readingIds) }
+            .filter { it.matches(filter) }
             .filter { q.isEmpty() || it.title.plain().contains(q) || it.author.plain().contains(q) }
             .let { list ->
                 when (sort) {
@@ -238,12 +240,13 @@ internal fun LibraryContent(
                     Text(
                         tr("Bibliothèque"),
                         style = MaterialTheme.typography.headlineLarge,
-                        color = colors.onBackground
+                        color = colors.onBackground,
+                        modifier = Modifier.semantics { heading() }
                     )
                     if (books.isNotEmpty()) {
                         Text(
                             (trf(if (books.size > 1) "%s livres" else "%s livre", books.size) +
-                                if (reading.isNotEmpty()) trf(" · %s en cours", reading.size) else "").uppercase(),
+                                if (readingCount > 0) trf(" · %s en cours", readingCount) else ""),
                             style = MaterialTheme.typography.labelSmall,
                             color = inkSecondary()
                         )
@@ -254,7 +257,7 @@ internal fun LibraryContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box {
-                        PillIcon(OrynIcons.Filter, tr("Trier et filtrer")) { menuOpen = true }
+                        PillIcon(OrynIcons.Sort, tr("Trier les livres")) { menuOpen = true }
                         RoundedMenu { DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             HomeSort.entries.forEach { option ->
                                 DropdownMenuItem(
@@ -263,7 +266,8 @@ internal fun LibraryContent(
                                     trailingIcon = {
                                         if (option == sort) Icon(OrynIcons.Check, null, tint = colors.primary, modifier = Modifier.size(20.dp))
                                     },
-                                    onClick = { sortName = option.name; menuOpen = false }
+                                    onClick = { sortName = option.name; menuOpen = false },
+                                    modifier = Modifier.semantics { selected = option == sort }
                                 )
                             }
                         } }
@@ -297,7 +301,7 @@ internal fun LibraryContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(HomeFilter.entries) { f ->
-                val count = books.count { it.matches(f, readingIds) }
+                val count = books.count { it.matches(f) }
                 GlassChip(
                     label = if (f == HomeFilter.ALL) tr(f.label) else "${tr(f.label)} · $count",
                     selected = f == filter,
@@ -316,12 +320,22 @@ internal fun LibraryContent(
             ) {
                 if (shown.isEmpty() && !isLoading) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "none") {
-                        Text(
-                            tr("Aucun livre ne correspond."),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = inkSecondary(),
-                            modifier = Modifier.padding(vertical = 32.dp).fillMaxWidth()
-                        )
+                        Column(
+                            modifier = Modifier.padding(vertical = 32.dp).fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(tr("Aucun livre ne correspond."), color = inkSecondary(),
+                                style = MaterialTheme.typography.bodyLarge)
+                            if (!isSelectionMode && (query.isNotBlank() || filter != HomeFilter.ALL)) {
+                                TextButton(
+                                    onClick = { query = ""; filterName = HomeFilter.ALL.name },
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text(tr(if (filter == HomeFilter.ALL) "Effacer la recherche"
+                                        else "Afficher tous les livres"))
+                                }
+                            }
+                        }
                     }
                 }
                 itemsIndexed(shown, key = { _, book -> book.id }) { index, book ->
