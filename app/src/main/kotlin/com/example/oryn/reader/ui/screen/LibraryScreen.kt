@@ -34,6 +34,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -167,6 +169,7 @@ internal fun LibraryContent(
     }
     
     val colors = MaterialTheme.colorScheme
+    val libraryEmpty = books.isEmpty() && !isLoading
 
     val requested = OrynNav.libraryFilter
     LaunchedEffect(requested) {
@@ -252,7 +255,7 @@ internal fun LibraryContent(
                         )
                     }
                 }
-                Row(
+                if (!libraryEmpty) Row(
                     Modifier.solidSurface(CircleShape).padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -278,15 +281,11 @@ internal fun LibraryContent(
             }
         }
 
-        GlassSearchField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = tr("Rechercher dans ta bibliothèque"),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
-        )
-
-        if (books.isEmpty() && !isLoading) {
-            Box(Modifier.padding(horizontal = 16.dp)) {
+        if (libraryEmpty) {
+            Box(
+                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp).padding(bottom = navBarClearance)
+            ) {
                 LibraryEmptyState(
                     title = tr("Aucun livre"),
                     subtitle = tr("Ajoute un EPUB ou un PDF, ou explore les catalogues libres."),
@@ -295,6 +294,13 @@ internal fun LibraryContent(
             }
             return@Column
         }
+
+        GlassSearchField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = tr("Rechercher dans ta bibliothèque"),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+        )
 
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),

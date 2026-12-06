@@ -3,6 +3,11 @@ package com.example.oryn.reader.ui
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
@@ -48,6 +53,25 @@ class LibraryInputAccessibilityTest {
             .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).assertIsOff().performClick()
         rule.onNodeWithContentDescription(tr("Retirer des favoris")).assertIsOn()
     }
+    @Test fun trulyEmptyLibraryHasOnlyAReachableImportAndNoInactiveSearchTools() {
+        var imports = 0
+        rule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 1.8f)) {
+                MaterialTheme {
+                    Box(Modifier.size(300.dp, 440.dp)) {
+                        LibraryContent(emptyList(), false, {}, {}, { imports++ })
+                    }
+                }
+            }
+        }
+        rule.onNodeWithContentDescription(tr("Trier les livres")).assertDoesNotExist()
+        rule.onNodeWithContentDescription(tr("Rechercher dans ta bibliothèque")).assertDoesNotExist()
+        rule.onNodeWithText(tr("Importer un livre")).performScrollTo().assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp).performClick()
+        rule.runOnIdle { assertEquals(1, imports) }
+    }
+
     @Test fun libraryIncludesOlderReadingAndCanRestoreAnEmptyFilteredSearch() {
         val fixtures = (1L..4L).map { id ->
             BookEntity(id, "Reading $id", "Author", "fixture-$id.epub", "EPUB",
