@@ -36,7 +36,10 @@ import com.example.oryn.reader.ui.components.OrynMascot
 import com.example.oryn.reader.ui.components.inkSecondary
 import com.example.oryn.reader.ui.components.navBarClearance
 
-private enum class FavSort(val label: String) { RECENT("Récents"), TITLE("Titre"), AUTHOR("Auteur"), PROGRESS("Progression") }
+private enum class FavSort(val label: String, val order: HomeSort) {
+    RECENT("Récents", HomeSort.RECENT), TITLE("Titre", HomeSort.TITLE),
+    AUTHOR("Auteur", HomeSort.AUTHOR), PROGRESS("Progression", HomeSort.PROGRESS)
+}
 
 @Composable
 fun BookmarksScreen(
@@ -50,14 +53,8 @@ fun BookmarksScreen(
     val colors = MaterialTheme.colorScheme
     var sortName by rememberSaveable { mutableStateOf(FavSort.RECENT.name) }
     val sort = FavSort.valueOf(sortName)
-    val sorted = remember(favorites, sort) {
-        when (sort) {
-            FavSort.RECENT -> favorites.sortedByDescending { it.lastReadTimestamp }
-            FavSort.TITLE -> favorites.sortedBy { it.title.plain() }
-            FavSort.AUTHOR -> favorites.sortedBy { it.author.plain() }
-            FavSort.PROGRESS -> favorites.sortedByDescending { it.progress }
-        }
-    }
+    val bookQuery = remember(favorites) { LibraryBookQuery(favorites) }
+    val sorted = remember(bookQuery, sort) { bookQuery.ordered(sort.order).map { it.book } }
     Column(modifier.fillMaxSize().statusBarsPadding()) {
         Row(
             Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 8.dp),

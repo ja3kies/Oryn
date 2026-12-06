@@ -54,6 +54,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,17 +110,20 @@ fun HomeScreen(
     onDeleteBooks: (List<BookEntity>) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val libraryState = rememberSaveableStateHolder()
     if (OrynNav.section == HomeSection.LIBRARY) {
         BackHandler { OrynNav.section = HomeSection.HOME }
-        LibraryContent(
-                    books = books,
-                    isLoading = isLoading,
-                    onToggleFavorite = onToggleFavorite,
-                    onBookClick = onBookClick,
-                    onImportClick = onImportClick,
-                    onDeleteBooks = onDeleteBooks,
-                    modifier = modifier
-                )
+        libraryState.SaveableStateProvider("library") {
+            LibraryContent(
+                books = books,
+                isLoading = isLoading,
+                onToggleFavorite = onToggleFavorite,
+                onBookClick = onBookClick,
+                onImportClick = onImportClick,
+                onDeleteBooks = onDeleteBooks,
+                modifier = modifier
+            )
+        }
     } else {
         Dashboard(books, isLoading, onToggleFavorite, onBookClick, onImportClick, modifier)
     }

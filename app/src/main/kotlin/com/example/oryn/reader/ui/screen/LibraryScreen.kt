@@ -91,42 +91,9 @@ import com.example.oryn.reader.ui.components.inkPrimary
 import com.example.oryn.reader.ui.components.inkSecondary
 import com.example.oryn.reader.ui.components.navBarClearance
 import com.example.oryn.reader.ui.components.solidSurface
-import java.text.Normalizer
-
-internal enum class HomeFilter(val label: String) {
-    ALL("Tous"), READING("En cours"), UNREAD("Non lus"), DONE("Terminés"), FAVORITES("Favoris")
-}
-
-internal enum class HomeSort(val label: String) {
-    RECENT("Lus récemment"), TITLE("Titre (A → Z)"), AUTHOR("Auteur (A → Z)"), PROGRESS("Progression")
-}
 
 private enum class LibraryView(val label: String, val icon: ImageVector) {
     GRID("Grille", OrynIcons.Grid), LIST("Liste", OrynIcons.List)
-}
-
-internal const val MAX_READING = 3
-internal const val RECENT_WINDOW_MS = 30L * 24 * 3600 * 1000
-
-internal fun String.plain(): String =
-    Normalizer.normalize(lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
-
-private fun BookEntity.isInProgress(): Boolean = progress >= 0.01f && progress < 0.98f
-
-internal fun BookEntity.matches(filter: HomeFilter): Boolean = when (filter) {
-    HomeFilter.ALL -> true
-    HomeFilter.READING -> isInProgress()
-    HomeFilter.UNREAD -> progress < 0.01f
-    HomeFilter.DONE -> progress >= 0.98f
-    HomeFilter.FAVORITES -> isFavorite
-}
-
-internal fun recentReading(books: List<BookEntity>): List<BookEntity> {
-    val now = System.currentTimeMillis()
-    return books
-        .filter { it.isInProgress() && now - it.lastReadTimestamp <= RECENT_WINDOW_MS }
-        .sortedByDescending { it.lastReadTimestamp }
-        .take(MAX_READING)
 }
 
 @Composable
@@ -147,9 +114,16 @@ internal fun LibraryContent(
     var isSelectionMode by rememberSaveable { mutableStateOf(false) }
     var selectedIds by rememberSaveable { mutableStateOf(longArrayOf()) }
     var pendingDeleteIds by rememberSaveable { mutableStateOf(longArrayOf()) }
-    val selectedSet = selectedIds.toSet()
-    val selectedBooks = books.filter { it.id in selectedSet }
-    val pendingDeleteBooks = books.filter { it.id in pendingDeleteIds }
+    val selectedSet = remember(selectedIds) { selectedIds.toSet() }
+    val selectedBooks = remember(books, selectedSet) {
+        if (selectedSet.isEmpty()) emptyList() else books.filter { it.id in selectedSet }
+    }
+    val pendingDeleteBooks = remember(books, pendingDeleteIds) {
+        if (pendingDeleteIds.isEmpty()) emptyList() else {
+            val ids = pendingDeleteIds.toSet()
+            books.filter { it.id in ids }
+        }
+    }
     fun clearSelection() { isSelectionMode = false; selectedIds = longArrayOf() }
     BackHandler(isSelectionMode) { clearSelection() }
     if (pendingDeleteBooks.isNotEmpty()) {
@@ -183,22 +157,13 @@ internal fun LibraryContent(
     val sort = HomeSort.valueOf(sortName)
     val view = LibraryView.valueOf(viewName)
 
-    val readingCount = remember(books) { books.count { it.isInProgress() } }
-
-    val shown = remember(books, query, filter, sort) {
-        val q = query.trim().plain()
-        books
-            .filter { it.matches(filter) }
-            .filter { q.isEmpty() || it.title.plain().contains(q) || it.author.plain().contains(q) }
-            .let { list ->
-                when (sort) {
-                    HomeSort.RECENT -> list.sortedByDescending { it.lastReadTimestamp }
-                    HomeSort.TITLE -> list.sortedBy { it.title.plain() }
-                    HomeSort.AUTHOR -> list.sortedBy { it.author.plain() }
-                    HomeSort.PROGRESS -> list.sortedByDescending { it.progress }
-                }
-            }
+    val filterCounts = remember(books) {
+        HomeFilter.entries.associateWith { option -> books.count { it.matches(option) } }
     }
+    val readingCount = filterCounts.getValue(HomeFilter.READING)
+    val bookQuery = remember(books) { LibraryBookQuery(books) }
+    val ordered = remember(bookQuery, sort) { bookQuery.ordered(sort) }
+    val shown = remember(ordered, query, filter) { ordered.matchingBooks(query, filter) }
 
     Column(modifier.fillMaxSize().statusBarsPadding()) {
         if (isSelectionMode) {
@@ -307,7 +272,7 @@ internal fun LibraryContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(HomeFilter.entries) { f ->
-                val count = books.count { it.matches(f) }
+                val count = filterCounts.getValue(f)
                 GlassChip(
                     label = if (f == HomeFilter.ALL) tr(f.label) else "${tr(f.label)} · $count",
                     selected = f == filter,

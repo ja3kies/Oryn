@@ -130,4 +130,29 @@ class LibraryInputAccessibilityTest {
         rule.onNodeWithText("Reading 1").assertExists()
         rule.onNodeWithText("${tr("En cours")} · 4").assertIsNotSelected()
     }
+    @Test fun librarySearchSurvivesAVisitToHome() {
+        val previousSection = OrynNav.section
+        val fixtures = listOf(
+            BookEntity(1, "Élan", "André", "elan.epub", "EPUB", coverPath = ""),
+            BookEntity(2, "Banquise", "Zoé", "banquise.epub", "EPUB", coverPath = "")
+        )
+        try {
+            rule.runOnUiThread { OrynNav.section = HomeSection.LIBRARY }
+            rule.setContent { MaterialTheme { HomeScreen(fixtures, false, {}, {}, {}) } }
+            val field = rule.onNode(hasContentDescription(tr("Rechercher dans ta bibliothèque")) and hasSetTextAction())
+            field.performTextInput("elan")
+            field.performImeAction()
+            rule.onNodeWithText("Élan").assertExists()
+            rule.onNodeWithText("Banquise").assertDoesNotExist()
+            rule.runOnIdle { OrynNav.section = HomeSection.HOME }
+            field.assertDoesNotExist()
+            rule.runOnIdle { OrynNav.section = HomeSection.LIBRARY }
+            field.assertTextEquals("elan")
+            rule.onNodeWithText("Élan").assertExists()
+            rule.onNodeWithText("Banquise").assertDoesNotExist()
+        } finally {
+            rule.runOnUiThread { OrynNav.section = previousSection }
+        }
+    }
+
 }
