@@ -12,7 +12,7 @@ SVG = "{http://www.w3.org/2000/svg}"
 def main():
     master = ET.parse(ROOT / "docs/ux/oryn-bookfold.svg").getroot()
     paths = [item.attrib["d"] for item in master.findall(SVG + "path")]
-    assert len(paths) == 2, "The fold requires two separate page contours"
+    assert len(paths) == 3, "The two page faces and paper return require three contours"
     for layer in ("foreground", "monochrome"):
         vector = ET.parse(RES / f"drawable/ic_launcher_{layer}.xml").getroot()
         assert vector.attrib[ANDROID + "viewportWidth"] == vector.attrib[ANDROID + "viewportHeight"] == "108"
@@ -27,7 +27,7 @@ def main():
                 assert png.read(8) == b"\x89PNG\r\n\x1a\n"
                 assert png.read(8)[4:] == b"IHDR"
                 assert unpack(">IIBB", png.read(10)) == (size, size, 8, 6), (name, density)
-    print("Oryn launcher: 2 matching page contours, 2 adaptive icons, 10 RGBA legacy exports.")
+    print("Oryn launcher: 3 matching contours, 2 adaptive icons, 10 RGBA legacy exports.")
 
 
 if __name__ == "__main__":
