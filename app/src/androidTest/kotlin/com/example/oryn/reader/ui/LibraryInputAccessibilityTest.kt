@@ -4,7 +4,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -15,8 +17,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.oryn.reader.data.local.entity.BookEntity
 import com.example.oryn.reader.i18n.tr
 import com.example.oryn.reader.ui.screen.LibraryContent
+import com.example.oryn.reader.ui.screen.HomeScreen
 import com.example.oryn.reader.ui.components.FavoriteButton
 import com.example.oryn.reader.ui.components.GlassSearchField
+import com.example.oryn.reader.ui.components.FloatingActionNavBar
+import com.example.oryn.reader.ui.components.HomeSection
+import com.example.oryn.reader.ui.components.OrynNav
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -44,6 +50,36 @@ class LibraryInputAccessibilityTest {
         field.performClick().assertIsFocused().performImeAction()
         field.assertIsNotFocused()
         rule.runOnIdle { assertEquals(1, searches) }
+    }
+
+    @Test fun homeSettingsAndImportEachTakeOneAction() {
+        val previousSection = OrynNav.section
+        val previousGo = OrynNav.go
+        var route: String? = null
+        var imports = 0
+        val book = BookEntity(1, "Fixture", "Author", "fixture.epub", "EPUB", coverPath = "")
+        try {
+            rule.runOnUiThread {
+                OrynNav.section = HomeSection.HOME
+            }
+            rule.setContent {
+                MaterialTheme {
+                    Box(Modifier.fillMaxSize()) {
+                        HomeScreen(listOf(book), false, {}, {}, { imports++ })
+                        FloatingActionNavBar("home", { route = it }, { imports++ }, Modifier.align(Alignment.BottomCenter))
+                    }
+                }
+            }
+
+            rule.onNodeWithContentDescription(tr("Réglages")).assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
+            rule.runOnIdle { assertEquals("settings", route); assertEquals(0, imports) }
+            rule.onNodeWithContentDescription(tr("Ajouter un document")).assertIsDisplayed().performClick()
+            rule.runOnIdle { assertEquals(1, imports) }
+            rule.onNodeWithContentDescription(tr("Menu")).assertDoesNotExist()
+        } finally {
+            rule.runOnUiThread { OrynNav.go = previousGo; OrynNav.section = previousSection }
+        }
     }
 
     @Test fun smallFavoriteGlyphStillProvides48DpToggleTarget() {

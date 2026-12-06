@@ -18,6 +18,7 @@ on:
       - 'feat/oryn-library-empty-20261206'
       - 'feat/oryn-community-unavailable-20261206'
       - 'feat/oryn-search-layout-final-20261206'
+      - 'fix/oryn-direct-home-settings-20261206'
       - 'preview/oryn-combined-20261205'
       - 'preview/oryn-1.2.18-publication'
 

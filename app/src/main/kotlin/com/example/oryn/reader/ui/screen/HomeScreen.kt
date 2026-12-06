@@ -43,8 +43,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +57,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -67,7 +66,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
@@ -153,7 +151,6 @@ private fun Dashboard(
     val done = remember(books) { books.count { it.progress >= 0.98f } }
     val unread = remember(books) { books.count { it.progress < 0.01f } }
 
-    var menuOpen by remember { mutableStateOf(false) }
     val justFinished = remember(books) {
         val now = System.currentTimeMillis()
         books.filter { it.progress >= 0.98f && now - it.lastReadTimestamp <= 7L * 24 * 3600 * 1000 }
@@ -186,22 +183,17 @@ private fun Dashboard(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = navBarClearance + 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ── Coin supérieur : mascotte à gauche, menu à droite, puis grande salutation à deux tons
+        // ── Coin supérieur : mascotte à gauche, réglages à droite, puis grande salutation à deux tons
         item(key = "top") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 OrynBrandMark(onClick = { tip += 1 })
                 Spacer(Modifier.weight(1f))
-                Box {
-                    Box(
-                        Modifier.size(48.dp).solidSurface(CircleShape).clickable { menuOpen = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(OrynIcons.Menu, tr("Menu"), tint = inkPrimary(), modifier = Modifier.size(24.dp))
-                    }
-                    RoundedMenu { DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        MenuItem(OrynIcons.Settings, tr("Réglages")) { menuOpen = false; OrynNav.open("settings") }
-                        MenuItem(OrynIcons.Plus, tr("Importer un livre")) { menuOpen = false; onImportClick() }
-                    } }
+                Box(
+                    Modifier.size(48.dp).solidSurface(CircleShape)
+                        .clickable(role = Role.Button) { OrynNav.open("settings") },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(OrynIcons.Settings, tr("Réglages"), tint = inkPrimary(), modifier = Modifier.size(24.dp))
                 }
             }
             // Bulle de la mascotte
@@ -334,15 +326,6 @@ private fun Dashboard(
             }
         }
     }
-}
-
-@Composable
-private fun MenuItem(icon: ImageVector, label: String, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(label) },
-        leadingIcon = { Icon(icon, null, modifier = Modifier.size(22.dp)) },
-        onClick = onClick
-    )
 }
 
 /** Carte de collection : titre et nombre en haut, pile de couvertures en bas (cartes sobres : l'accent reste à la carte « Continuer »). */
