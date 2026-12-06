@@ -14,7 +14,7 @@ on:
       - 'security/**'
       - 'feat/oryn-reader-150'
       - 'preview/oryn-combined-20261205'
-      - 'preview/oryn-1.2.17-publication'
+      - 'preview/oryn-1.2.18-publication'
 
 permissions:
   contents: read
@@ -62,6 +62,9 @@ jobs:
           ORYN_DEBUG_KEY_PASSWORD: ${{ secrets.ORYN_DEBUG_KEY_PASSWORD }}
           ORYN_DEBUG_KEY_ALIAS: ${{ secrets.ORYN_DEBUG_KEY_ALIAS }}
         run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest --continue --stacktrace
+
+      - name: Verify launcher source and legacy artwork
+        run: python3 scripts/check-launcher-artwork.py
 
       - name: Verify locked community features in packaged APKs
         run: python3 scripts/check-community-release.py
@@ -228,8 +231,8 @@ jobs:
             adb shell run-as com.example.oryn.reader cat files-preview-upgrade-marker | grep -Fx retained
 
   cumulative-preview-upgrade:
-    name: Upgrade from signed public Oryn Preview 179
-    if: github.event_name == 'push' && github.ref == 'refs/heads/preview/oryn-1.2.17-publication'
+    name: Upgrade from signed public Oryn Preview 185
+    if: github.event_name == 'push' && github.ref == 'refs/heads/preview/oryn-1.2.18-publication'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -243,17 +246,18 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --location --retry 3 \
-            https://github.com/ja3kies/Oryn/releases/download/oryn-preview-179/oryn-preview.apk \
+            https://github.com/ja3kies/Oryn/releases/download/oryn-preview-185/oryn-preview.apk \
             --output previous.apk
-          echo '86f80d770e71ea319af652ead30852e32377b0b1824b3cd7ee446f9e8ef03e5d  previous.apk' | sha256sum -c
+          echo '04a40cfecc640d86cdc41a66328c39731ca6e8c4d4547754cdb988585e85bc8e  previous.apk' | sha256sum -c
           grep -Fx "commit=$GITHUB_SHA" candidate/build-info.txt
+          grep -Fx "certificate_sha256=0a04ec768a45ed39a4d04a441aed80e93277006277ee89d58c8c1437fd61f205" candidate/build-info.txt
           digest="$(sed -n 's/^apk_sha256=//p' candidate/build-info.txt)"
           [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
           printf '%s  %s\n' "$digest" candidate/app-debug.apk | sha256sum -c
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Install the signed candidate over Preview 179 and retain app data
+      - name: Install the signed candidate over Preview 185 and retain app data
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -261,11 +265,11 @@ jobs:
           disable-animations: true
           script: |
             adb install previous.apk
-            adb shell dumpsys package com.example.oryn.reader | grep -F 'versionName=1.2.15'
+            adb shell dumpsys package com.example.oryn.reader | grep -F 'versionName=1.2.17'
             adb shell "run-as com.example.oryn.reader sh -c 'echo retained > files-preview-upgrade-marker'"
             adb install -r candidate/app-debug.apk
-            adb shell dumpsys package com.example.oryn.reader | grep -F 'versionCode=21 '
-            adb shell dumpsys package com.example.oryn.reader | grep -F 'versionName=1.2.17'
+            adb shell dumpsys package com.example.oryn.reader | grep -F 'versionCode=22 '
+            adb shell dumpsys package com.example.oryn.reader | grep -F 'versionName=1.2.18'
             adb shell run-as com.example.oryn.reader cat files-preview-upgrade-marker | grep -Fx retained
 
   publish-preview:
@@ -274,7 +278,7 @@ jobs:
       ${{ !cancelled() && needs.build.result == 'success' && needs.android-device.result == 'success' &&
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release/reading-experience' && inputs.publish_preview) ||
        (github.event_name == 'push' && github.ref == 'refs/heads/preview/oryn-combined-20261205' && needs.first-preview-upgrade.result == 'success') ||
-       (github.event_name == 'push' && github.ref == 'refs/heads/preview/oryn-1.2.17-publication' && needs.cumulative-preview-upgrade.result == 'success')) }}
+       (github.event_name == 'push' && github.ref == 'refs/heads/preview/oryn-1.2.18-publication' && needs.cumulative-preview-upgrade.result == 'success')) }}
     needs: [build, android-device, first-preview-upgrade, cumulative-preview-upgrade]
     concurrency:
       group: oryn-preview-publication
@@ -302,21 +306,17 @@ jobs:
               preview/oryn-combined-20261205)
                 test -z "$previews"
                 ;;
-              preview/oryn-1.2.17-publication)
-                test "$(printf '%s\n' "$previews" | tail -n 1)" = oryn-preview-179
-                test "$GITHUB_RUN_NUMBER" -gt 179
+              preview/oryn-1.2.18-publication)
+                test "$(printf '%s\n' "$previews" | tail -n 1)" = oryn-preview-185
+                test "$GITHUB_RUN_NUMBER" -gt 185
                 cat >> "$notes" <<'NOTES'
-          Version: 1.2.17
+          Version: 1.2.18
 
           ## Nouveautés
-          - Mises à jour repensées : consulte les nouveautés, la progression du téléchargement et l’historique.
-          - Installation Android : Oryn ouvre l’installateur système pour ses mises à jour.
-          - Catalogue amélioré : cherche dans quatre sources, dont Internet Archive, et ajoute les EPUB publics compatibles. Open Library a été retiré du catalogue.
+          - Nouvelle icône d’Oryn : les deux pages et le pli plus marqué restent visibles avec les icônes thématiques Android.
 
           ## What's new
-          - Redesigned updates: see what changed, track your download and browse release history.
-          - Android installation: Oryn opens the system installer for its updates.
-          - Improved catalogue: search four sources, including Internet Archive, and add supported public EPUBs. Open Library has been removed from the catalogue.
+          - New Oryn icon: the two pages and deeper fold stay visible with Android themed icons.
           NOTES
                 ;;
               *) exit 1 ;;

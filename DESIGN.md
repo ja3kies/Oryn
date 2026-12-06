@@ -18,7 +18,11 @@ Oryn is a personal reading space. The interface should feel calm, editorial, tac
 
 ## 2. Brand palette
 
-The five colours below are the approved Oryn palette. Light Yellow is the approved editorial parchment colour. App chrome uses a distinct warm soft white (#FAFAF8) selected by the owner; do not use parchment as a full-screen chrome canvas.
+The current app chrome is neutral (white, black and greys) with one user-selected accent. Reader presets keep their own palettes. The **Le pli** launcher uses paper `#FAFAFA` on charcoal `#131313`; themed launchers tint the same two-path silhouette. See [launcher artwork](docs/ux/oryn-bookfold.svg) and [launcher checks](docs/ux/ORYN_LAUNCHER.md). The fennec remains a separate in-app mascot.
+
+### Historical editorial colours
+
+The following earlier editorial palette is retained as a reference, not as the current app chrome or launcher palette. Light Yellow is the approved editorial parchment colour. App chrome uses a distinct warm soft white (#FAFAF8) selected by the owner; do not use parchment as a full-screen chrome canvas.
 
 | Token | Hex | Intended role |
 |---|---|---|
@@ -36,7 +40,7 @@ The five colours below are the approved Oryn palette. Light Yellow is the approv
 - Cherry Rose is rare and deliberate.
 - Do not put all three accents at full strength on one screen.
 - The black background used to present the reference swatches is not an Oryn brand token.
-- The supplied pink-and-ivory book-leaf mark is the approved launcher/icon shape; keep its adaptive monochrome companion.
+- The earlier pink-and-ivory book-leaf is archived; the current launcher follows the supplied monochrome reference.
 
 ### Contrast and semantic use
 
@@ -49,6 +53,8 @@ The five colours below are the approved Oryn palette. Light Yellow is the approv
 - Verify actual foreground/background pairs after alpha, overlays and gradients. Target WCAG AA: 4.5:1 for normal text, 3:1 for large text and meaningful UI graphics.
 
 ## 3. Semantic theme
+
+Use the neutral roles implemented in `Theme.kt` for current UI. The editorial colour tables below describe the earlier palette, not the current app chrome.
 
 Use `MaterialTheme.colorScheme` for standard UI and `OrynColors.editorial` for brand-specific moments. Do not hardcode palette values inside screens.
 
