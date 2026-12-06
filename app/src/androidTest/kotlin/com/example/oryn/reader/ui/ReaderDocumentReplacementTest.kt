@@ -27,6 +27,7 @@ import org.junit.runner.RunWith
 class ReaderDocumentReplacementTest {
     // The reader paginates off-main. Queue its test recompositions for the UI test clock
     // instead of letting an unconfined continuation create the pager on a worker thread.
+    @OptIn(ExperimentalTestApi::class)
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>(
         effectContext = StandardTestDispatcher()
     )
