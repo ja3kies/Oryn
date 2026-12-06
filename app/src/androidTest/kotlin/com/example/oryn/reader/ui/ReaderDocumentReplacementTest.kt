@@ -16,6 +16,7 @@ import com.example.oryn.reader.data.local.preferences.ReaderSettings
 import com.example.oryn.reader.ui.screen.ReflowReader
 import com.example.oryn.reader.ui.theme.*
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -24,7 +25,11 @@ import org.junit.runner.RunWith
 /** Replaces the file behind an existing library id without recreating the reader Activity. */
 @RunWith(AndroidJUnit4::class)
 class ReaderDocumentReplacementTest {
-    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    // The reader paginates off-main. Queue its test recompositions for the UI test clock
+    // instead of letting an unconfined continuation create the pager on a worker thread.
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>(
+        effectContext = StandardTestDispatcher()
+    )
 
     @Test fun replacingSameBookIdCannotReuseStalePaginationOrPreparedText() {
         val document = mutableStateOf(RichBook("OLD_DOCUMENT a sufficiently long paragraph to paginate. ".repeat(350), emptyList(), emptyList()))
