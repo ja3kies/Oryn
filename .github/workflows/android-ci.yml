@@ -26,7 +26,6 @@ concurrency:
 
 jobs:
   build:
-    if: ${{ github.ref != 'refs/heads/preview/oryn-1.2.18-publication' }}
     name: Validate Android and build test APK
     runs-on: ubuntu-latest
     steps:
@@ -134,7 +133,6 @@ jobs:
         run: rm -f "$RUNNER_TEMP/oryn-debug.p12"
 
   android-device:
-    if: ${{ github.ref != 'refs/heads/preview/oryn-1.2.18-publication' }}
     name: Exercise reader and library on Android 35
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -318,10 +316,10 @@ jobs:
           Version: 1.2.18
 
           ## Nouveautés
-          - Nouvelle icône d’Oryn : le repli de la page gauche et le revers à droite restent visibles avec les icônes thématiques Android.
+          - Nouvelle icône d’Oryn : les pages monochromes et leur rabat plein remplacent l’ancienne icône. Une version thématique Android reprend le même tracé.
 
           ## What's new
-          - New Oryn icon: the left page curl and lower right return remain visible with Android themed icons.
+          - New Oryn icon: monochrome pages and a filled paper fold replace the old mark. Android themed icons use the same outline.
           NOTES
                 ;;
               *) exit 1 ;;

@@ -17,6 +17,9 @@ def main():
         vector = ET.parse(RES / f"drawable/ic_launcher_{layer}.xml").getroot()
         assert vector.attrib[ANDROID + "viewportWidth"] == vector.attrib[ANDROID + "viewportHeight"] == "108"
         assert [p.attrib[ANDROID + "pathData"] for p in vector.findall("path")] == paths, layer
+        if layer == "monochrome":
+            themed = vector.findall("path")
+            assert [p.get(ANDROID + "fillAlpha", "1") for p in themed] == ["0.62", "1", "1"]
     for name in ("ic_launcher", "ic_launcher_round"):
         adaptive = ET.parse(RES / f"mipmap-anydpi-v26/{name}.xml").getroot()
         assert adaptive.tag == "adaptive-icon"

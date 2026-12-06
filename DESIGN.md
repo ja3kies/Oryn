@@ -18,7 +18,7 @@ Oryn is a personal reading space. The interface should feel calm, editorial, tac
 
 ## 2. Brand palette
 
-The current app chrome is neutral (white, black and greys) with one user-selected accent. Reader presets keep their own palettes. The **Le pli** launcher uses paper `#FAFAFA` on charcoal `#131313`; themed launchers tint the same three-contour silhouette. See [launcher artwork](docs/ux/oryn-bookfold.svg) and [launcher checks](docs/ux/ORYN_LAUNCHER.md). The fennec remains a separate in-app mascot.
+The current app chrome is neutral (white, black and greys) with one user-selected accent. Reader presets keep their own palettes. The **La reliure** launcher uses paper and graphite on charcoal; themed launchers tint the same three shapes with a lighter paper fold. See [launcher artwork](docs/ux/oryn-bookfold.svg) and [launcher checks](docs/ux/ORYN_LAUNCHER.md). The fennec remains a separate in-app mascot.
 
 ### Historical editorial colours
 
