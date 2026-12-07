@@ -31,16 +31,13 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.atomic.AtomicInteger
-import kotlinx.coroutines.test.StandardTestDispatcher
 
 /** Actual pager, compact chrome and existing full ReaderSheet. No Room or external EPUB fixture. */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class ReaderImmersiveControlsTest {
-    // Keep pager composition on the UI test clock when off-main pagination delivers its result.
-    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>(
-        effectContext = StandardTestDispatcher()
-    )
+    // Use Android's normal dispatcher for a reader that switches between pager and scrolling.
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val position = AtomicInteger(-1)
     private val progressWrites = AtomicInteger()
     private val bookmarkChanges = AtomicInteger()
