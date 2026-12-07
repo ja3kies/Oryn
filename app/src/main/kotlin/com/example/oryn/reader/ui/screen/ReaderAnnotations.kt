@@ -311,6 +311,8 @@ internal fun AnnotationsDialog(
     val colors = MaterialTheme.colorScheme
     val dateFormat = remember { DateFormat.getDateInstance(DateFormat.MEDIUM) }
 
+    var pendingDeletionId by remember { mutableStateOf<Long?>(null) }
+
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             shape = RoundedCornerShape(28.dp),
@@ -364,8 +366,7 @@ internal fun AnnotationsDialog(
                                 .fillMaxWidth()
                                 .height(IntrinsicSize.Min)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(colors.onSurface.copy(alpha = 0.06f))
-                                .clickable { onJump(a.startOffset) },
+                                .background(colors.onSurface.copy(alpha = 0.06f)),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
@@ -374,7 +375,13 @@ internal fun AnnotationsDialog(
                                     .fillMaxHeight()
                                     .background(if (a.kind == "HIGHLIGHT") HighlightColors[a.color.coerceIn(0, 3)] else colors.onSurface.copy(alpha = 0.5f))
                             )
-                            Column(Modifier.weight(1f).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(
+                                Modifier.weight(1f).heightIn(min = 48.dp)
+                                    .clickable(onClickLabel = tr("Aller au passage"), role = Role.Button) {
+                                        onJump(a.startOffset)
+                                    }.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 Text(
                                     a.quote,
                                     style = MaterialTheme.typography.bodyMedium,
@@ -390,16 +397,38 @@ internal fun AnnotationsDialog(
                                     color = colors.onSurfaceVariant
                                 )
                             }
-                            Text(
-                                "✕",
-                                color = colors.onSurfaceVariant,
-                                modifier = Modifier.clickable { onDelete(a) }.padding(14.dp)
-                            )
+                            androidx.compose.material3.IconButton(
+                                onClick = { pendingDeletionId = a.id },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    OrynIcons.Trash,
+                                    contentDescription = tr("Supprimer l’annotation"),
+                                    modifier = Modifier.size(20.dp),
+                                    tint = colors.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
                 TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text(tr("Fermer")) }
             }
         }
+    }
+
+    annotations.firstOrNull { it.id == pendingDeletionId }?.let { annotation ->
+        AlertDialog(
+            onDismissRequest = { pendingDeletionId = null },
+            title = { Text(tr("Supprimer cette annotation ?")) },
+            dismissButton = {
+                TextButton(onClick = { pendingDeletionId = null }) { Text(tr("Annuler")) }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDeletionId = null
+                    onDelete(annotation)
+                }) { Text(tr("Supprimer"), color = colors.error) }
+            }
+        )
     }
 }

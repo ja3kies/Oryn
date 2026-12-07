@@ -351,6 +351,8 @@ private val Dictionary: Map<String, String> by lazy {
         "Traduction indisponible pour ce passage." to "Translation unavailable for this passage.",
         "Annuler" to "Cancel",
         "Supprimer" to "Delete",
+        "Supprimer l’annotation" to "Delete annotation",
+        "Supprimer cette annotation ?" to "Delete this annotation?",
         "Enregistrer" to "Save",
         "Ouvrir" to "Open",
         "Modifier" to "Edit",
