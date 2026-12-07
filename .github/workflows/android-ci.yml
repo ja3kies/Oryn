@@ -243,8 +243,11 @@ jobs:
             adb shell run-as com.example.oryn.reader cat files-preview-upgrade-marker | grep -Fx retained
 
   cumulative-preview-upgrade:
-    name: Upgrade from signed public Oryn Preview 185
-    if: github.event_name == 'push' && github.ref == 'refs/heads/preview/oryn-1.2.18-publication'
+    name: Upgrade from the signed public Oryn Preview
+    if: >-
+      github.event_name == 'push' &&
+      (github.ref == 'refs/heads/preview/oryn-1.2.18-publication' ||
+       github.ref == 'refs/heads/feat/oryn-bdebooks-20261207')
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -257,10 +260,22 @@ jobs:
       - name: Pin both APKs and enable the emulator
         run: |
           set -euo pipefail
+          case "$GITHUB_REF_NAME" in
+            preview/oryn-1.2.18-publication)
+              read -r previous_build previous_code previous_version candidate_code candidate_version previous_digest <<<'185 21 1.2.17 22 1.2.18 04a40cfecc640d86cdc41a66328c39731ca6e8c4d4547754cdb988585e85bc8e'
+              ;;
+            feat/oryn-bdebooks-20261207)
+              read -r previous_build previous_code previous_version candidate_code candidate_version previous_digest <<<'190 22 1.2.18 23 1.2.19 b1e2b0b90b9ac14a339ffd996692dfb1ea1c7cbb99061c80666cc6fcc2d34bf9'
+              ;;
+            *) exit 1 ;;
+          esac
+          test "$candidate_code" -gt "$previous_code"
           curl --fail --silent --show-error --location --retry 3 \
-            https://github.com/ja3kies/Oryn/releases/download/oryn-preview-185/oryn-preview.apk \
+            "https://github.com/ja3kies/Oryn/releases/download/oryn-preview-$previous_build/oryn-preview.apk" \
             --output previous.apk
-          echo '04a40cfecc640d86cdc41a66328c39731ca6e8c4d4547754cdb988585e85bc8e  previous.apk' | sha256sum -c
+          printf '%s  %s\n' "$previous_digest" previous.apk | sha256sum -c
+          printf 'PREVIOUS_CODE=%s\nPREVIOUS_VERSION=%s\nCANDIDATE_CODE=%s\nCANDIDATE_VERSION=%s\n' \
+            "$previous_code" "$previous_version" "$candidate_code" "$candidate_version" >> "$GITHUB_ENV"
           grep -Fx "commit=$GITHUB_SHA" candidate/build-info.txt
           grep -Fx "certificate_sha256=0a04ec768a45ed39a4d04a441aed80e93277006277ee89d58c8c1437fd61f205" candidate/build-info.txt
           digest="$(sed -n 's/^apk_sha256=//p' candidate/build-info.txt)"
@@ -269,7 +284,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Install the signed candidate over Preview 185 and retain app data
+      - name: Install in place and verify retained private data
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -277,11 +292,12 @@ jobs:
           disable-animations: true
           script: |
             adb install previous.apk
-            adb shell dumpsys package com.example.oryn.reader | grep -F 'versionName=1.2.17'
+            adb shell dumpsys package com.example.oryn.reader | grep -F "versionCode=$PREVIOUS_CODE "
+            adb shell dumpsys package com.example.oryn.reader | tr -d '\r' | awk -v expected="versionName=$PREVIOUS_VERSION" '{$1=$1; if ($0 == expected) found=1} END {exit !found}'
             adb shell "run-as com.example.oryn.reader sh -c 'echo retained > files-preview-upgrade-marker'"
             adb install -r candidate/app-debug.apk
-            adb shell dumpsys package com.example.oryn.reader | grep -F 'versionCode=22 '
-            adb shell dumpsys package com.example.oryn.reader | grep -F 'versionName=1.2.18'
+            adb shell dumpsys package com.example.oryn.reader | grep -F "versionCode=$CANDIDATE_CODE "
+            adb shell dumpsys package com.example.oryn.reader | tr -d '\r' | awk -v expected="versionName=$CANDIDATE_VERSION" '{$1=$1; if ($0 == expected) found=1} END {exit !found}'
             adb shell run-as com.example.oryn.reader cat files-preview-upgrade-marker | grep -Fx retained
 
   publish-preview:
