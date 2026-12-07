@@ -82,7 +82,13 @@ import com.example.oryn.reader.ui.components.OrynNav
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 
-private data class DetectedFile(val url: String, val name: String, val userAgent: String?, val fromCatalogue: Boolean = false)
+private data class DetectedFile(
+    val url: String,
+    val name: String,
+    val userAgent: String?,
+    val fromCatalogue: Boolean = false,
+    val directBdeBooksFormat: String? = null
+)
 
 // Read only anchors on the current document. The Kotlin resolver independently checks provider,
 // publication identity and format; no arbitrary script, cookies, or WebView bridge is used.
@@ -267,11 +273,23 @@ fun WebLibraryDialog(
                                         view.loadUrl(url.toHttps())
                                         return true
                                     }
+                                    val originPage = view.url
+                                    val verifiedTap = originPage?.let { PublicWebBookPage.fromUrl(it) }?.resolveTappedFile(
+                                        url, publicFile?.url.takeIf { sameDocument(currentUrl, originPage) },
+                                        request.isForMainFrame, request.method, request.hasGesture(), request.isRedirect
+                                    )
+                                    if (verifiedTap != null) {
+                                        explicitFile = DetectedFile(verifiedTap.url, verifiedTap.name,
+                                            userAgent = null, fromCatalogue = true)
+                                        if (importPhases[verifiedTap.url] != WebImportPhase.SUCCEEDED) {
+                                            viewModel.addCatalogueBook(verifiedTap.url, "EPUB")
+                                        }
+                                        return true
+                                    }
                                     // Only a top-level GET link is an intentional book
                                     // selection; an iframe or resource must not trigger UI.
                                     if (request.isForMainFrame && request.method.equals("GET", ignoreCase = true) &&
                                         looksLikeBook(url) && !isStandardEbooksDownloadLanding(url)) {
-                                        val originPage = view.url
                                         val detected = publicFile?.takeIf { it.url == url } ?: DetectedFile(
                                             url = url,
                                             name = URLUtil.guessFileName(url, null, null),
@@ -281,7 +299,7 @@ fun WebLibraryDialog(
                                             startUrl, originPage, url, request.isForMainFrame,
                                             request.method, request.hasGesture(), request.isRedirect
                                         )
-                                        explicitFile = detected
+                                        explicitFile = detected.copy(directBdeBooksFormat = format)
                                         if (format != null && importPhases[url] != WebImportPhase.SUCCEEDED) {
                                             viewModel.addBdeBooksDownload(url, detected.name, format)
                                         }
@@ -422,6 +440,8 @@ fun WebLibraryDialog(
                         onImport = {
                             if (file.fromCatalogue) {
                                 viewModel.addCatalogueBook(file.url, "EPUB")
+                            } else if (file.directBdeBooksFormat != null) {
+                                viewModel.addBdeBooksDownload(file.url, file.name, file.directBdeBooksFormat)
                             } else {
                                 val sameHost = runCatching {
                                     Uri.parse(currentUrl).host?.equals(Uri.parse(file.url).host, ignoreCase = true) == true

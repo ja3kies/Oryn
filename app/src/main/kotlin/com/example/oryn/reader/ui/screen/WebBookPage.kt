@@ -33,6 +33,19 @@ internal class PublicWebBookPage private constructor(
         return catalogueImportName(link, "EPUB")?.let { PublicWebBookFile(link, it) }
     }
 
+    /** Resolve the user's actual tap, not a redirect or a background navigation. */
+    fun resolveTappedFile(
+        url: String, displayedBookUrl: String?, mainFrame: Boolean, method: String,
+        gesture: Boolean, redirect: Boolean
+    ): PublicWebBookFile? {
+        if (!mainFrame || !gesture || redirect || !method.equals("GET", true)) return null
+        val file = resolveFile(listOf(url)) ?: return null
+        // Wikisource main-namespace pages also include non-books; require the
+        // page's previously verified book/export marker for this exact edition.
+        if (isWikisource && file.url != displayedBookUrl) return null
+        return file
+    }
+
     private fun wikiExportLink(file: URI): String? {
         if (file.host != "ws-export.wmcloud.org" || file.rawPath != "/") return null
         val parts = file.rawQuery.orEmpty().split('&').takeIf { it.size == 3 } ?: return null

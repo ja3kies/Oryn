@@ -7,6 +7,29 @@ import org.junit.Test
 
 class PublicWebBookPageTest {
     @Test
+    fun onlyARealTapOnTheSameGutenbergEditionStartsImport() {
+        val page = PublicWebBookPage.fromUrl("https://www.gutenberg.org/ebooks/46541")!!
+        val url = "https://www.gutenberg.org/ebooks/46541.epub3.images"
+        assertEquals(url, page.resolveTappedFile(url, null, true, "GET", true, false)?.url)
+        assertNull(page.resolveTappedFile(url, null, false, "GET", true, false))
+        assertNull(page.resolveTappedFile(url, null, true, "GET", false, false))
+        assertNull(page.resolveTappedFile(url, null, true, "GET", true, true))
+        assertNull(page.resolveTappedFile(url, null, true, "POST", true, false))
+        assertNull(page.resolveTappedFile(url.replace("46541", "11"), null, true, "GET", true, false))
+    }
+
+    @Test
+    fun tappedWikisourceLinkUsesTheVerifiedCanonicalEpub() {
+        val title = "Le_Tour_du_monde_en_quatre-vingts_jours"
+        val page = PublicWebBookPage.fromUrl("https://fr.wikisource.org/wiki/$title")!!
+        val clicked = "https://ws-export.wmcloud.org/?lang=fr&page=$title&format=epub"
+        val verified = "https://ws-export.wmcloud.org/?format=epub-3&lang=fr&page=$title"
+        assertEquals(verified, page.resolveTappedFile(clicked, verified, true, "GET", true, false)?.url)
+        assertNull(page.resolveTappedFile(clicked, null, true, "GET", true, false))
+        assertNull(page.resolveTappedFile(clicked, verified.replace(title, "Autre"), true, "GET", true, false))
+    }
+
+    @Test
     fun gutenbergUsesVerifiedBestEpubOnCurrentBookPage() {
         val page = PublicWebBookPage.fromUrl("https://www.gutenberg.org/ebooks/46541?src=test")!!
         val result = page.resolveFile(listOf(
