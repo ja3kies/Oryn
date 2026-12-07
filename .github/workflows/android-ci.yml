@@ -180,7 +180,11 @@ jobs:
           api-level: 35
           arch: x86_64
           disable-animations: true
+          # Use the supported software renderer on headless runners.
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           script: |
+            mkdir -p build/device-captures
+            trap 'adb logcat -d -b crash > build/device-captures/android-crash.txt 2>&1 || true' EXIT
             ./gradlew :app:installDebug
             python3 scripts/capture-reading-journey.py || touch build/device-captures/journey-failed
             ./gradlew :app:connectedDebugAndroidTest
