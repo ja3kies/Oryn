@@ -23,6 +23,7 @@ on:
       - 'feat/oryn-bdebooks-20261207'
       - 'preview/oryn-combined-20261205'
       - 'preview/oryn-1.2.18-publication'
+      - 'preview/oryn-1.2.19-publication'
 
 permissions:
   contents: read
@@ -245,9 +246,11 @@ jobs:
   cumulative-preview-upgrade:
     name: Upgrade from the signed public Oryn Preview
     if: >-
-      github.event_name == 'push' &&
-      (github.ref == 'refs/heads/preview/oryn-1.2.18-publication' ||
-       github.ref == 'refs/heads/feat/oryn-bdebooks-20261207')
+      (github.event_name == 'push' &&
+       (github.ref == 'refs/heads/preview/oryn-1.2.18-publication' ||
+        github.ref == 'refs/heads/feat/oryn-bdebooks-20261207')) ||
+      ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+       github.ref == 'refs/heads/preview/oryn-1.2.19-publication')
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -264,7 +267,7 @@ jobs:
             preview/oryn-1.2.18-publication)
               read -r previous_build previous_code previous_version candidate_code candidate_version previous_digest <<<'185 21 1.2.17 22 1.2.18 04a40cfecc640d86cdc41a66328c39731ca6e8c4d4547754cdb988585e85bc8e'
               ;;
-            feat/oryn-bdebooks-20261207)
+            feat/oryn-bdebooks-20261207|preview/oryn-1.2.19-publication)
               read -r previous_build previous_code previous_version candidate_code candidate_version previous_digest <<<'190 22 1.2.18 23 1.2.19 b1e2b0b90b9ac14a339ffd996692dfb1ea1c7cbb99061c80666cc6fcc2d34bf9'
               ;;
             *) exit 1 ;;
@@ -306,7 +309,8 @@ jobs:
       ${{ !cancelled() && needs.build.result == 'success' && needs.android-device.result == 'success' &&
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release/reading-experience' && inputs.publish_preview) ||
        (github.event_name == 'push' && github.ref == 'refs/heads/preview/oryn-combined-20261205' && needs.first-preview-upgrade.result == 'success') ||
-       (github.event_name == 'push' && github.ref == 'refs/heads/preview/oryn-1.2.18-publication' && needs.cumulative-preview-upgrade.result == 'success')) }}
+       (github.event_name == 'push' && github.ref == 'refs/heads/preview/oryn-1.2.18-publication' && needs.cumulative-preview-upgrade.result == 'success') ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/preview/oryn-1.2.19-publication' && inputs.publish_preview && needs.cumulative-preview-upgrade.result == 'success')) }}
     needs: [build, android-device, first-preview-upgrade, cumulative-preview-upgrade]
     concurrency:
       group: oryn-preview-publication
@@ -328,7 +332,7 @@ jobs:
           notes="$(mktemp)"
           printf 'APK signé · Commit %s · [Android CI](https://github.com/%s/actions/runs/%s)\n' \
             "$GITHUB_SHA" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$notes"
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
+          if [[ "$GITHUB_EVENT_NAME" == push || "$GITHUB_REF_NAME" == "preview/oryn-1.2.19-publication" ]]; then
             # A superseded visual candidate must never become the public update.
             branch_head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)"
             test "$branch_head" = "$GITHUB_SHA"
@@ -348,6 +352,23 @@ jobs:
 
           ## What's new
           - New Oryn icon: monochrome pages and a filled paper fold replace the old mark. Android themed icons use the same outline.
+          NOTES
+                ;;
+              preview/oryn-1.2.19-publication)
+                test "$(printf '%s\n' "$previews" | tail -n 1)" = oryn-preview-190
+                test "$GITHUB_RUN_NUMBER" -gt 190
+                cat >> "$notes" <<'NOTES'
+          Version: 1.2.19
+
+          ## Nouveautés
+          - Accès direct aux Réglages depuis l’accueil et recherche plus fluide dans la bibliothèque.
+          - Actions d’annotation revues dans le lecteur.
+          - Ajout direct des éditions EPUB reconnues de Gutenberg et de Wikisource. Les autres sources conservent le parcours manuel en l’absence de fichier compatible vérifié.
+
+          ## What's new
+          - Open Settings directly from Home and search the library more smoothly.
+          - Refined annotation actions in the reader.
+          - Add recognized EPUB editions from Gutenberg and Wikisource directly. Other sources keep the manual flow when a compatible file cannot be verified.
           NOTES
                 ;;
               *) exit 1 ;;
