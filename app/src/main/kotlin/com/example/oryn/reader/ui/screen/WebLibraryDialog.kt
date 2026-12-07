@@ -75,6 +75,7 @@ import androidx.core.view.WindowCompat
 import com.example.oryn.reader.WebImportPhase
 import com.example.oryn.reader.i18n.Lang
 import com.example.oryn.reader.i18n.Text
+import com.example.oryn.reader.data.remote.BdeBooksDownloadPolicy
 import com.example.oryn.reader.data.remote.catalogueImportName
 import com.example.oryn.reader.rememberMainViewModel
 import com.example.oryn.reader.ui.components.OrynNav
@@ -270,11 +271,20 @@ fun WebLibraryDialog(
                                     // selection; an iframe or resource must not trigger UI.
                                     if (request.isForMainFrame && request.method.equals("GET", ignoreCase = true) &&
                                         looksLikeBook(url) && !isStandardEbooksDownloadLanding(url)) {
-                                        explicitFile = publicFile?.takeIf { it.url == url } ?: DetectedFile(
+                                        val originPage = view.url
+                                        val detected = publicFile?.takeIf { it.url == url } ?: DetectedFile(
                                             url = url,
                                             name = URLUtil.guessFileName(url, null, null),
                                             userAgent = view.settings.userAgentString
                                         )
+                                        val format = BdeBooksDownloadPolicy.formatFromTap(
+                                            startUrl, originPage, url, request.isForMainFrame,
+                                            request.method, request.hasGesture(), request.isRedirect
+                                        )
+                                        explicitFile = detected
+                                        if (format != null && importPhases[url] != WebImportPhase.SUCCEEDED) {
+                                            viewModel.addBdeBooksDownload(url, detected.name, format)
+                                        }
                                         return true
                                     }
                                     return false

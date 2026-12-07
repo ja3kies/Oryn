@@ -1,5 +1,6 @@
 package com.example.oryn.reader
 
+import com.example.oryn.reader.data.remote.BdeBooksDownloadPolicy
 import com.example.oryn.reader.i18n.tr
 import com.example.oryn.reader.i18n.trf
 import android.app.Application
@@ -443,9 +444,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         importRemoteBook(url, name, null, null, null, expectedFormat = format.uppercase(java.util.Locale.ROOT))
     }
 
+    internal fun addBdeBooksDownload(url: String, fileName: String, format: String) {
+        if (format !in setOf("EPUB", "PDF")) return
+        importRemoteBook(url, fileName, null, null, null, expectedFormat = format,
+            webRedirectPolicy = BdeBooksDownloadPolicy::allowsDownloadHop)
+    }
+
     private fun importRemoteBook(
         url: String, fileName: String, userAgent: String?, cookie: String?, referer: String?,
-        expectedFormat: String?
+        expectedFormat: String?,
+        webRedirectPolicy: ((java.net.URL) -> Boolean)? = null
     ) {
         if (url in _webDownloads.value) return
         _webDownloads.update { it + url }
@@ -458,7 +466,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val dir = File(app.filesDir, "books").apply { mkdirs() }
                 val safeName = fileName.replace(Regex("[^\\p{L}\\p{N}._ -]"), "_").take(80).ifBlank { "livre.epub" }
-                val catalogueFile = expectedFormat?.let { File(dir, safeName) }
+                val catalogueFile = expectedFormat?.takeIf { webRedirectPolicy == null }?.let { File(dir, safeName) }
                 if (catalogueFile != null && catalogueFile.isFile &&
                     repository.exists(Uri.fromFile(catalogueFile).toString())) {
                     _webImportPhases.update { it + (url to WebImportPhase.SUCCEEDED) }
@@ -474,7 +482,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 libraryMutations.stageThenMutate(
                     stage = {
                         GutendexClient.downloadFromWeb(url, incoming, headers,
-                            allowedUrl = expectedFormat?.let { catalogueDownloadPolicy(url) })
+                            allowedUrl = webRedirectPolicy ?: expectedFormat?.let { catalogueDownloadPolicy(url) })
                     },
                     publish = publish@{
                         _webImportPhases.update { it + (url to WebImportPhase.IMPORTING) }
