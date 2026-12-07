@@ -25,6 +25,14 @@ class EmbeddedCatalogSourcesTest {
         assertEquals("https://archive.org", sources.single { it.name == "Internet Archive" }.url)
     }
 
+    @Test fun bdebooksOpensTheFrenchPublicCatalogueFromClassics() {
+        val sources = recentSources + classicSources + externalIndexes
+        val bdebooks = sources.single { URI(it.url).host == "bdebooks.com" }
+        assertEquals("BDeBooks", bdebooks.name)
+        assertEquals("https://bdebooks.com/fr/french/", bdebooks.url)
+        assertTrue(classicSources.contains(bdebooks))
+    }
+
     @Test fun annasArchiveIsListedAsSeparateIndexWithTheSameEmbeddedEntryPoint() {
         val anna = externalIndexes.single { it.name == "Anna’s Archive" }
         assertEquals("https://annas-archive.gl", anna.url)

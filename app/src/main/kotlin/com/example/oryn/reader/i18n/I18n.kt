@@ -577,6 +577,7 @@ private val Dictionary: Map<String, String> by lazy {
         "La bibliothèque numérique de la BnF" to "The BnF digital library",
         "Textes du domaine public en français" to "Public-domain texts in French",
         "Classiques français gratuits" to "Free French classics",
+        "Classiques français · recherche sur le site" to "French classics · search on the site",
         "Livres, revues et documents numérisés" to "Digitized books, magazines and documents",
         "Le site officiel, plus de 70 000 titres" to "The official site, over 70,000 titles",
         "Toutes" to "All",

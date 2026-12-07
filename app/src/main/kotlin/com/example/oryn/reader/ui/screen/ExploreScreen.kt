@@ -60,6 +60,7 @@ internal val classicSources = listOf(
     LibrarySource("Standard Ebooks", "Classiques soigneusement relus et mis en forme", "https://standardebooks.org/ebooks"),
     LibrarySource("Gallica (BnF)", "La bibliothèque numérique de la BnF", "https://gallica.bnf.fr"),
     LibrarySource("Wikisource", "Textes du domaine public en français", "https://fr.wikisource.org"),
+    LibrarySource("BDeBooks", "Classiques français · recherche sur le site", "https://bdebooks.com/fr/french/"),
     LibrarySource("Bibebook", "Classiques français gratuits", "https://www.bibebook.com"),
     LibrarySource("Feedbooks", "Domaine public, EPUB prêts à lire", "https://www.feedbooks.com/publicdomain"),
     LibrarySource("Ebooks libres et gratuits", "Des milliers de classiques francophones", "https://www.ebooksgratuits.com"),
