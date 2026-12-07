@@ -11,7 +11,8 @@ from pathlib import Path
 
 PACKAGE = "com.example.oryn.reader"
 ACTIVITY = f"{PACKAGE}/{PACKAGE}.MainActivity"
-TITLE = "Carnet du soir - Preview QA"
+# Use a title the TXT importer does not transform when deriving it from the filename.
+TITLE = "Carnet du soir Preview QA"
 BOOK = (TITLE, "Open " + TITLE, "Ouvrir " + TITLE)
 BOOKMARK = ("Marquer le livre", "Bookmark book")
 BOOKMARKED = ("Retirer le marque-page du livre", "Remove book bookmark")
