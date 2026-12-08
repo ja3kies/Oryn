@@ -266,11 +266,15 @@ jobs:
       - name: Pin both APKs and enable the emulator
         run: |
           set -euo pipefail
+          # Require real reader data except on explicitly grandfathered branches.
+          library_gate=required
           case "$GITHUB_REF_NAME" in
             preview/oryn-1.2.18-publication)
+              library_gate=legacy-marker
               read -r previous_build previous_code previous_version candidate_code candidate_version previous_digest <<<'185 21 1.2.17 22 1.2.18 04a40cfecc640d86cdc41a66328c39731ca6e8c4d4547754cdb988585e85bc8e'
               ;;
             feat/oryn-bdebooks-20261207|preview/oryn-1.2.19-publication)
+              if [ "$GITHUB_REF_NAME" = "feat/oryn-bdebooks-20261207" ]; then library_gate=legacy-marker; fi
               read -r previous_build previous_code previous_version candidate_code candidate_version previous_digest <<<'190 22 1.2.18 23 1.2.19 b1e2b0b90b9ac14a339ffd996692dfb1ea1c7cbb99061c80666cc6fcc2d34bf9'
               ;;
             preview/oryn-1.2.20-publication)
@@ -278,6 +282,7 @@ jobs:
               ;;
             *) exit 1 ;;
           esac
+          printf 'ORYN_LIBRARY_GATE=%s\n' "$library_gate" >> "$GITHUB_ENV"
           test "$candidate_code" -gt "$previous_code"
           curl --fail --silent --show-error --location --retry 3 \
             "https://github.com/ja3kies/Oryn/releases/download/oryn-preview-$previous_build/oryn-preview.apk" \
@@ -293,7 +298,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Install in place and verify retained private data
+      - name: Install in place and verify retained reader data
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -304,12 +309,12 @@ jobs:
             adb shell dumpsys package com.example.oryn.reader | grep -F "versionCode=$PREVIOUS_CODE "
             adb shell dumpsys package com.example.oryn.reader | tr -d '\r' | awk -v expected="versionName=$PREVIOUS_VERSION" '{$1=$1; if ($0 == expected) found=1} END {exit !found}'
             adb shell "run-as com.example.oryn.reader sh -c 'echo retained > files-preview-upgrade-marker'"
-            if [ "$GITHUB_REF_NAME" = "preview/oryn-1.2.19-publication" ] || [ "$GITHUB_REF_NAME" = "preview/oryn-1.2.20-publication" ]; then python3 scripts/verify-preview-library-upgrade.py seed --state oryn-preview-fixture.json; fi
+            sh scripts/preview-library-gate.sh "$ORYN_LIBRARY_GATE" seed oryn-preview-fixture.json
             adb install -r candidate/app-debug.apk
             adb shell dumpsys package com.example.oryn.reader | grep -F "versionCode=$CANDIDATE_CODE "
             adb shell dumpsys package com.example.oryn.reader | tr -d '\r' | awk -v expected="versionName=$CANDIDATE_VERSION" '{$1=$1; if ($0 == expected) found=1} END {exit !found}'
             adb shell run-as com.example.oryn.reader cat files-preview-upgrade-marker | grep -Fx retained
-            if [ "$GITHUB_REF_NAME" = "preview/oryn-1.2.19-publication" ] || [ "$GITHUB_REF_NAME" = "preview/oryn-1.2.20-publication" ]; then python3 scripts/verify-preview-library-upgrade.py verify --state oryn-preview-fixture.json; fi
+            sh scripts/preview-library-gate.sh "$ORYN_LIBRARY_GATE" verify oryn-preview-fixture.json
       - name: Preserve library upgrade failure evidence
         if: failure()
         uses: actions/upload-artifact@v4

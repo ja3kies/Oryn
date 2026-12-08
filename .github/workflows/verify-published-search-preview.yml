@@ -36,10 +36,9 @@ jobs:
           emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           script: |
             adb install oryn-213.apk
-            python3 scripts/verify-preview-library-upgrade.py seed --state oryn-preview-fixture.json
-            test -s oryn-preview-fixture.json
+            sh scripts/preview-library-gate.sh required seed oryn-preview-fixture.json
             adb install -r oryn-215.apk
-            python3 scripts/verify-preview-library-upgrade.py verify --state oryn-preview-fixture.json
+            sh scripts/preview-library-gate.sh required verify oryn-preview-fixture.json
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
