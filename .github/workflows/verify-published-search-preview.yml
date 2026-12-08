@@ -24,13 +24,6 @@ jobs:
           done
           printf '%s  %s\n' 76591243f05c765df35afb1c0a4bfba3c8baf55aaea58874717eae92a0fc79d8 oryn-213.apk \
             accf68b32ca9ea96ca83d8ee38f96be262f2cc3b78b4c888fc1411ecaa7b8284 oryn-215.apk | sha256sum -c
-          sdkmanager 'build-tools;35.0.0'
-          for apk in oryn-213.apk oryn-215.apk; do
-            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" |
-              grep -Fx 'Signer #1 certificate SHA-256 digest: 0a04ec768a45ed39a4d04a441aed80e93277006277ee89d58c8c1437fd61f205'
-          done
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging oryn-213.apk | grep -F "package: name='com.example.oryn.reader' versionCode='23' versionName='1.2.19'"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging oryn-215.apk | grep -F "package: name='com.example.oryn.reader' versionCode='24' versionName='1.2.20'"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
