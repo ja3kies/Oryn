@@ -304,12 +304,12 @@ jobs:
             adb shell dumpsys package com.example.oryn.reader | grep -F "versionCode=$PREVIOUS_CODE "
             adb shell dumpsys package com.example.oryn.reader | tr -d '\r' | awk -v expected="versionName=$PREVIOUS_VERSION" '{$1=$1; if ($0 == expected) found=1} END {exit !found}'
             adb shell "run-as com.example.oryn.reader sh -c 'echo retained > files-preview-upgrade-marker'"
-            if [[ "$GITHUB_REF_NAME" == "preview/oryn-1.2.19-publication" || "$GITHUB_REF_NAME" == "preview/oryn-1.2.20-publication" ]]; then python3 scripts/verify-preview-library-upgrade.py seed --state oryn-preview-fixture.json; fi
+            if [ "$GITHUB_REF_NAME" = "preview/oryn-1.2.19-publication" ] || [ "$GITHUB_REF_NAME" = "preview/oryn-1.2.20-publication" ]; then python3 scripts/verify-preview-library-upgrade.py seed --state oryn-preview-fixture.json; fi
             adb install -r candidate/app-debug.apk
             adb shell dumpsys package com.example.oryn.reader | grep -F "versionCode=$CANDIDATE_CODE "
             adb shell dumpsys package com.example.oryn.reader | tr -d '\r' | awk -v expected="versionName=$CANDIDATE_VERSION" '{$1=$1; if ($0 == expected) found=1} END {exit !found}'
             adb shell run-as com.example.oryn.reader cat files-preview-upgrade-marker | grep -Fx retained
-            if [[ "$GITHUB_REF_NAME" == "preview/oryn-1.2.19-publication" || "$GITHUB_REF_NAME" == "preview/oryn-1.2.20-publication" ]]; then python3 scripts/verify-preview-library-upgrade.py verify --state oryn-preview-fixture.json; fi
+            if [ "$GITHUB_REF_NAME" = "preview/oryn-1.2.19-publication" ] || [ "$GITHUB_REF_NAME" = "preview/oryn-1.2.20-publication" ]; then python3 scripts/verify-preview-library-upgrade.py verify --state oryn-preview-fixture.json; fi
       - name: Preserve library upgrade failure evidence
         if: failure()
         uses: actions/upload-artifact@v4
