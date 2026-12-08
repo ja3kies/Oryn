@@ -44,7 +44,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Density
@@ -157,14 +156,15 @@ fun GlassTag(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Champ de recherche en pastille de verre. */
+/** Champ plein en capsule, avec une cible de saisie plus haute que le texte seul. */
 @Composable
 fun GlassSearchField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
-    onSearch: () -> Unit = {}
+    onSearch: () -> Unit = {},
+    accessibilityLabel: String = placeholder
 ) {
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
@@ -172,34 +172,40 @@ fun GlassSearchField(
         modifier
             .heightIn(min = 56.dp)
             .solidSurface(CircleShape)
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)
+            .padding(start = 16.dp, end = if (value.isEmpty()) 16.dp else 4.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(OrynIcons.Search, null, tint = inkSecondary(), modifier = Modifier.size(22.dp))
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (value.isEmpty()) {
-                Text(
-                    placeholder,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = inkSecondary(),
-                    maxLines = 1
-                )
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = inkPrimary()),
+            cursorBrush = SolidColor(colors.primary),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus(); onSearch() }),
+            modifier = Modifier.weight(1f).semantics { contentDescription = accessibilityLabel },
+            decorationBox = { innerTextField ->
+                Row(
+                    Modifier.heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(OrynIcons.Search, null, tint = inkSecondary(), modifier = Modifier.size(22.dp))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (value.isEmpty()) {
+                            Text(
+                                placeholder,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = inkSecondary(),
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                        }
+                        innerTextField()
+                    }
+                }
             }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = TextStyle(
-                    color = inkPrimary(),
-                    fontSize = MaterialTheme.typography.bodyLarge.fontSize
-                ),
-                cursorBrush = SolidColor(colors.primary),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus(); onSearch() }),
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder }
-            )
-        }
+        )
         if (value.isNotEmpty()) {
             IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(48.dp)) {
                 Icon(OrynIcons.Close, tr("Effacer"), tint = inkSecondary(), modifier = Modifier.size(18.dp))

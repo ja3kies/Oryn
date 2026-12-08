@@ -113,6 +113,12 @@ tap("Downloads", "Téléchargements")
 tap(filename)
 wait_for(title, "Open " + title, "Ouvrir " + title)
 capture("06-imported-book")
+wait_for("Affichage : tous les livres", "Showing all books")
+capture("06-library-search")
+tap("Filtrer et trier les livres", "Filter and sort books")
+wait_for("Statut de lecture", "Reading status")
+capture("06-library-search-filters")
+adb("shell", "input", "keyevent", "4")
 tap(title, "Open " + title, "Ouvrir " + title)
 
 

@@ -7,6 +7,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,14 +42,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import com.example.oryn.reader.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.rounded.SelectAll
@@ -70,8 +73,10 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -80,7 +85,6 @@ import com.example.oryn.reader.ui.components.BookActionsHost
 import com.example.oryn.reader.ui.components.BookCard
 import com.example.oryn.reader.ui.components.BookCover
 import com.example.oryn.reader.ui.components.FavoriteButton
-import com.example.oryn.reader.ui.components.GlassChip
 import com.example.oryn.reader.ui.components.GlassSearchField
 import com.example.oryn.reader.ui.components.LibraryEmptyState
 import com.example.oryn.reader.ui.components.HugeIcons
@@ -110,7 +114,6 @@ internal fun LibraryContent(
     var filterName by rememberSaveable { mutableStateOf(HomeFilter.ALL.name) }
     var sortName by rememberSaveable { mutableStateOf(HomeSort.RECENT.name) }
     var viewName by rememberSaveable { mutableStateOf(LibraryView.GRID.name) }
-    var menuOpen by remember { mutableStateOf(false) }
     var isSelectionMode by rememberSaveable { mutableStateOf(false) }
     var selectedIds by rememberSaveable { mutableStateOf(longArrayOf()) }
     var pendingDeleteIds by rememberSaveable { mutableStateOf(longArrayOf()) }
@@ -160,7 +163,6 @@ internal fun LibraryContent(
     val filterCounts = remember(books) {
         HomeFilter.entries.associateWith { option -> books.count { it.matches(option) } }
     }
-    val readingCount = filterCounts.getValue(HomeFilter.READING)
     val bookQuery = remember(books) { LibraryBookQuery(books) }
     val ordered = remember(bookQuery, sort) { bookQuery.ordered(sort) }
     val shown = remember(ordered, query, filter) { ordered.matchingBooks(query, filter) }
@@ -201,45 +203,19 @@ internal fun LibraryContent(
             }
         } else {
             Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 14.dp),
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        tr("Bibliothèque"),
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = colors.onBackground,
-                        modifier = Modifier.semantics { heading() }
-                    )
-                    if (books.isNotEmpty()) {
-                        Text(
-                            (trf(if (books.size > 1) "%s livres" else "%s livre", books.size) +
-                                if (readingCount > 0) trf(" · %s en cours", readingCount) else ""),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = inkSecondary()
-                        )
-                    }
-                }
-                if (!libraryEmpty) Row(
-                    Modifier.solidSurface(CircleShape).padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box {
-                        PillIcon(OrynIcons.Sort, tr("Trier les livres")) { menuOpen = true }
-                        RoundedMenu { DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            HomeSort.entries.forEach { option ->
-                                DropdownMenuItem(
-                                    text = { Text(tr(option.label)) },
-                                    leadingIcon = { Icon(if (option == HomeSort.TITLE || option == HomeSort.AUTHOR) OrynIcons.SortAz else OrynIcons.Sort, null, modifier = Modifier.size(22.dp)) },
-                                    trailingIcon = {
-                                        if (option == sort) Icon(OrynIcons.Check, null, tint = colors.primary, modifier = Modifier.size(20.dp))
-                                    },
-                                    onClick = { sortName = option.name; menuOpen = false },
-                                    modifier = Modifier.semantics { selected = option == sort }
-                                )
-                            }
-                        } }
-                    }
+                if (!libraryEmpty) Spacer(Modifier.size(48.dp))
+                Text(
+                    tr("Bibliothèque"),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    color = colors.onBackground,
+                    modifier = Modifier.weight(1f).semantics { heading() }
+                )
+                if (!libraryEmpty) {
                     val next = if (view == LibraryView.GRID) LibraryView.LIST else LibraryView.GRID
                     PillIcon(next.icon, trf("Passer en affichage %s", tr(next.label).lowercase())) { viewName = next.name }
                 }
@@ -260,25 +236,29 @@ internal fun LibraryContent(
             return@Column
         }
 
-        GlassSearchField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = tr("Rechercher dans ta bibliothèque"),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+        LibrarySearchRow(
+            query = query,
+            onQueryChange = { query = it },
+            filter = filter,
+            filterCounts = filterCounts,
+            sort = sort,
+            onFilterChange = { filterName = it.name },
+            onSortChange = { sortName = it.name }
         )
 
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(HomeFilter.entries) { f ->
-                val count = filterCounts.getValue(f)
-                GlassChip(
-                    label = if (f == HomeFilter.ALL) tr(f.label) else "${tr(f.label)} · $count",
-                    selected = f == filter,
-                    onClick = { filterName = f.name }
-                )
+        if (!isLoading) {
+            val status = when {
+                query.isNotBlank() -> trf(if (shown.size == 1) "%s résultat" else "%s résultats", shown.size)
+                filter != HomeFilter.ALL -> tr(filter.label) + " · " +
+                    trf(if (shown.size == 1) "%s livre" else "%s livres", shown.size)
+                else -> tr("Affichage : tous les livres")
             }
+            Text(
+                status,
+                style = MaterialTheme.typography.bodyMedium,
+                color = inkSecondary(),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 2.dp)
+            )
         }
 
         run {
@@ -355,6 +335,104 @@ internal fun LibraryContent(
                             isSelected = isSelected
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LibrarySearchRow(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    filter: HomeFilter,
+    filterCounts: Map<HomeFilter, Int>,
+    sort: HomeSort,
+    onFilterChange: (HomeFilter) -> Unit,
+    onSortChange: (HomeSort) -> Unit
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val colors = MaterialTheme.colorScheme
+    val active = filter != HomeFilter.ALL || sort != HomeSort.RECENT
+    val settingsLabel = tr("Filtrer et trier les livres")
+    val settingsState = tr(filter.label) + ", " + tr(sort.label)
+
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        GlassSearchField(
+            value = query,
+            onValueChange = onQueryChange,
+            placeholder = tr("Rechercher"),
+            accessibilityLabel = tr("Rechercher dans ta bibliothèque"),
+            modifier = Modifier.weight(1f)
+        )
+        IconButton(
+            onClick = {
+                focusManager.clearFocus()
+                menuOpen = true
+            },
+            modifier = Modifier.size(56.dp)
+                .then(
+                    if (active) Modifier.clip(CircleShape).background(colors.primaryContainer)
+                    else Modifier.solidSurface(CircleShape)
+                )
+                .semantics { stateDescription = settingsState }
+        ) {
+            Icon(
+                OrynIcons.Filter,
+                contentDescription = settingsLabel,
+                tint = if (active) colors.onPrimaryContainer else inkPrimary(),
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+
+    if (menuOpen) {
+        ModalBottomSheet(
+            onDismissRequest = { menuOpen = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            shape = RoundedCornerShape(topStart = OrynShape.sheet, topEnd = OrynShape.sheet),
+            containerColor = colors.surface
+        ) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+            ) {
+                Text(
+                    tr("Statut de lecture"), color = inkSecondary(),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).semantics { heading() }
+                )
+                HomeFilter.entries.forEach { option ->
+                    val label = "${tr(option.label)} · ${filterCounts.getValue(option)}"
+                    DropdownMenuItem(
+                        text = { Text(label) },
+                        trailingIcon = {
+                            if (option == filter) Icon(OrynIcons.Check, null, modifier = Modifier.size(20.dp))
+                        },
+                        onClick = { onFilterChange(option); menuOpen = false },
+                        modifier = Modifier.semantics { selected = option == filter }
+                    )
+                }
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                Text(
+                    tr("Trier les livres"), color = inkSecondary(),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).semantics { heading() }
+                )
+                HomeSort.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(tr(option.label)) },
+                        trailingIcon = {
+                            if (option == sort) Icon(OrynIcons.Check, null, modifier = Modifier.size(20.dp))
+                        },
+                        onClick = { onSortChange(option); menuOpen = false },
+                        modifier = Modifier.semantics { selected = option == sort }
+                    )
                 }
             }
         }

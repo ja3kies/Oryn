@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.oryn.reader.data.local.entity.BookEntity
 import com.example.oryn.reader.i18n.tr
+import com.example.oryn.reader.i18n.trf
 import com.example.oryn.reader.ui.screen.LibraryContent
 import com.example.oryn.reader.ui.screen.HomeScreen
 import com.example.oryn.reader.ui.components.FavoriteButton
@@ -101,7 +102,7 @@ class LibraryInputAccessibilityTest {
                 }
             }
         }
-        rule.onNodeWithContentDescription(tr("Trier les livres")).assertDoesNotExist()
+        rule.onNodeWithContentDescription(tr("Filtrer et trier les livres")).assertDoesNotExist()
         rule.onNodeWithContentDescription(tr("Rechercher dans ta bibliothèque")).assertDoesNotExist()
         rule.onNodeWithText(tr("Importer un livre")).performScrollTo().assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp).performClick()
@@ -118,7 +119,14 @@ class LibraryInputAccessibilityTest {
             MaterialTheme { LibraryContent(fixtures, false, {}, {}, {}) }
         }
 
+        val filters = rule.onNodeWithContentDescription(tr("Filtrer et trier les livres"))
+        val search = rule.onNode(hasContentDescription(tr("Rechercher dans ta bibliothèque")) and hasSetTextAction())
+        filters.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        assertTrue(search.fetchSemanticsNode().boundsInRoot.right < filters.fetchSemanticsNode().boundsInRoot.left)
+        rule.onNodeWithText(tr("Affichage : tous les livres")).assertIsDisplayed()
+        filters.performClick()
         rule.onNodeWithText("${tr("En cours")} · 4").assertIsDisplayed().performClick()
+        rule.onNodeWithText("${tr("En cours")} · ${trf("%s livres", 4)}").assertIsDisplayed()
         rule.onNodeWithText("Reading 1").assertExists()
         rule.onNodeWithText("Not started").assertDoesNotExist()
         rule.onNode(hasContentDescription(tr("Rechercher dans ta bibliothèque")) and hasSetTextAction())
@@ -128,6 +136,8 @@ class LibraryInputAccessibilityTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         rule.onNodeWithText("Reading 1").assertExists()
+        rule.onNodeWithText(tr("Affichage : tous les livres")).assertIsDisplayed()
+        filters.performClick()
         rule.onNodeWithText("${tr("En cours")} · 4").assertIsNotSelected()
     }
     @Test fun librarySearchSurvivesAVisitToHome() {

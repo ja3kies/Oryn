@@ -18,6 +18,7 @@ on:
       - 'feat/oryn-library-empty-20261206'
       - 'feat/oryn-community-unavailable-20261206'
       - 'feat/oryn-search-layout-final-20261206'
+      - 'feat/oryn-library-search-reference-20261208'
       - 'fix/oryn-direct-home-settings-20261206'
       - 'fix/oryn-library-performance-20261206'
       - 'feat/oryn-bdebooks-20261207'
