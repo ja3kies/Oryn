@@ -73,31 +73,47 @@ def launch():
     adb("shell", "am", "start", "-W", "-n", ACTIVITY)
 
 
-def visible_state(groups):
-    def match(node):
-        for state, labels in groups:
-            if any(node.get(key) in labels for key in ("text", "content-desc")):
-                return state
-        return None
-    return find(match)
-
-
 def open_retained_book():
     library = ("Bibliothèque", "Library")
     history = ("Historique des versions", "Version history")
-    # An installed Preview may show release history on the first cold launch.
-    # Dismiss only that known sheet, and still require the real book, bookmark
-    # and exact reading passage. The second branch also covers an async opening.
-    for _ in range(3):
-        state = visible_state((("book", BOOK), ("history", history), ("library", library)))
-        if state == "library":
-            tap(*library)
-            state = visible_state((("book", BOOK), ("history", history)))
-        if state == "book":
-            tap(*BOOK)
+    close = ("Fermer", "Close", "Fermer le panneau", "Close sheet")
+    deadline = time.monotonic() + 55
+    while time.monotonic() < deadline:
+        adb("shell", "uiautomator", "dump", XML_PATH)
+        xml = adb("shell", "cat", XML_PATH)
+        nodes = list(ET.fromstring(xml).iter("node"))
+
+        def labeled(node, names):
+            return any(node.get(key, "") in names for key in ("text", "content-desc"))
+
+        # A first-launch release sheet can arrive after the Home or Library
+        # first frame. Inspect one snapshot, prioritize the actual sheet header,
+        # and tap from that same snapshot instead of racing a second dump.
+        release = any(
+            node.get("text", "").startswith(("What’s new in Oryn ", "What's new in Oryn ", "Nouveautés d’Oryn ", "Nouveautés d'Oryn "))
+            for node in nodes
+        )
+        history_open = any(
+            labeled(node, history) and node.get("clickable") == "false" for node in nodes
+        )
+        if release or history_open:
+            candidates = [node for node in nodes if labeled(node, close)]
+            node = next((node for node in candidates if node.get("content-desc") in ("Close", "Fermer")), candidates[0] if candidates else None)
+        elif any(PASSAGE.search(node.get("text", "")) for node in nodes):
             return
-        tap("Fermer", "Close")
-    raise RuntimeError("The installed Preview history sheet could not be dismissed")
+        else:
+            node = next((node for node in nodes if labeled(node, BOOK)), None)
+            if node is None:
+                node = next((node for node in nodes if labeled(node, library) and node.get("clickable") == "true"), None)
+                if node is None:
+                    node = next((node for node in nodes if labeled(node, library) and node.get("content-desc") in library), None)
+        if node is not None:
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.attrib["bounds"]))
+            adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+        time.sleep(.35)
+    Path("oryn-preview-ui-failure.xml").write_bytes(xml)
+    Path("oryn-preview-ui-failure.png").write_bytes(adb("exec-out", "screencap", "-p"))
+    raise RuntimeError("The retained book did not reopen")
 
 
 def verify_library(expected):
