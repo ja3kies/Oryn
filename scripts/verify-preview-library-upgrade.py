@@ -73,11 +73,37 @@ def launch():
     adb("shell", "am", "start", "-W", "-n", ACTIVITY)
 
 
+def visible_state(groups):
+    def match(node):
+        for state, labels in groups:
+            if any(node.get(key) in labels for key in ("text", "content-desc")):
+                return state
+        return None
+    return find(match)
+
+
+def open_retained_book():
+    library = ("Bibliothèque", "Library")
+    history = ("Historique des versions", "Version history")
+    # An installed Preview may show release history on the first cold launch.
+    # Dismiss only that known sheet, and still require the real book, bookmark
+    # and exact reading passage. The second branch also covers an async opening.
+    for _ in range(3):
+        state = visible_state((("book", BOOK), ("history", history), ("library", library)))
+        if state == "library":
+            tap(*library)
+            state = visible_state((("book", BOOK), ("history", history)))
+        if state == "book":
+            tap(*BOOK)
+            return
+        tap("Fermer", "Close")
+    raise RuntimeError("The installed Preview history sheet could not be dismissed")
+
+
 def verify_library(expected):
     adb("shell", "am", "force-stop", PACKAGE)
     launch()
-    tap("Bibliothèque", "Library")
-    tap(*BOOK)
+    open_retained_book()
     assert passage() == expected, "The reading position changed across the restart"
     center()
     label(*BOOKMARKED)
